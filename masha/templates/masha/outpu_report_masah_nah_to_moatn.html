@@ -938,6 +938,7 @@ th {
 <table
     border="1"
     align="center"
+    dir="rtl"
     style="
         width:100%;
         border-collapse:collapse;
@@ -1043,7 +1044,7 @@ th {
             size="+3"
             color="#FFFFFF"
         >
-احداثيات محضر خط التنظيم
+            احداثيات محضر خط التنظيم
         </font>
 
     </td>
@@ -1058,20 +1059,7 @@ th {
 <tr>
 
     <td
-        colspan="5"
-        align="right"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-            font-size:18px;
-        "
-    >
-        Northings
-    </td>
-
-
-    <td
-        colspan="5"
+        colspan="2"
         align="center"
         style="
             background-color:#424575;
@@ -1079,7 +1067,59 @@ th {
             font-size:18px;
         "
     >
-        Eastings
+        الإحداثيات
+    </td>
+
+
+    <td
+        colspan="3"
+        align="center"
+        style="
+            background-color:#424575;
+            color:#FFFFFF;
+            font-size:18px;
+        "
+    >
+        الشرقيات
+    </td>
+
+
+    <td
+        colspan="1"
+        align="center"
+        style="
+            background-color:#424575;
+            color:#FFFFFF;
+            font-size:18px;
+        "
+    >
+        الرمز
+    </td>
+
+
+    <td
+        colspan="3"
+        align="center"
+        style="
+            background-color:#424575;
+            color:#FFFFFF;
+            font-size:18px;
+        "
+    >
+        الشماليات
+    </td>
+
+
+    <td
+        colspan="1"
+        align="center"
+        style="
+            background-color:#424575;
+            color:#FFFFFF;
+            font-size:18px;
+        "
+    >
+        الرمز
     </td>
 
 </tr>
@@ -1093,7 +1133,30 @@ th {
 
 <tr>
 
-    <td colspan="5" align="center">
+    <td colspan="2" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
+
+    <td colspan="3" align="center">
+
+        <font size="+1">
+            {{ location.easting|default:"-" }}
+        </font>
+
+    </td>
+
+
+    <td colspan="1" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
+
+    <td colspan="3" align="center">
 
         <font size="+1">
             {{ location.northing|default:"-" }}
@@ -1102,11 +1165,9 @@ th {
     </td>
 
 
-    <td colspan="5" align="center">
+    <td colspan="1" align="center">
 
-        <font size="+1">
-            {{ location.easting|default:"-" }}
-        </font>
+        <font size="+1">-</font>
 
     </td>
 
@@ -1116,13 +1177,35 @@ th {
 
 <tr>
 
-    <td colspan="5" align="center">
+    <td colspan="2" align="center">
 
         <font size="+1">-</font>
 
     </td>
 
-    <td colspan="5" align="center">
+
+    <td colspan="3" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
+
+    <td colspan="1" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
+
+    <td colspan="3" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
+
+    <td colspan="1" align="center">
 
         <font size="+1">-</font>
 
