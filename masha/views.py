@@ -2694,19 +2694,6 @@ def outpu_report_masah_nah_to_moatn(
 
 
         # ====================================================
-        # إحداثيات محضر خط التنظيم (UTM) المرتبطة بالنموذج
-        # ====================================================
-
-        locations = (
-            Location_Utm.objects
-            .filter(
-                form=xx
-            )
-            .order_by("id")
-        )
-
-
-        # ====================================================
         # صورة رأس التقرير
         # ====================================================
 
@@ -2769,9 +2756,6 @@ def outpu_report_masah_nah_to_moatn(
 
             "ss":
                 ss,
-
-            "locations":
-                locations,
 
             "xx":
                 xx,
@@ -3701,6 +3685,7 @@ def form_add_masah(request):
                 year=year,
                 sent_att=date_str,
                 streat_name=streat_name,
+                streat_name_gr=streat_name_gr
                 name_wk=name,
                 card_id_wk=card_id,
                 hidden_ansh_hdm=hid_ansh_hdm,
@@ -4707,7 +4692,7 @@ def show_convert_to_mashi_from_fero_nah(request):
     show_manger_form = report_masahi.objects.filter(
         agree_adarah_generl_by_manager_mahfth=True,
         return_masah_jm=False,
-        masahi_convert=False,
+        
     ).select_related(
         "form",
         "form__unit",
@@ -5080,6 +5065,8 @@ def agree_report_masahi_by_manager_mangmant_adarah(request, id):
     if exit_action == 'منجزة':
         report.agree_adarah_generl_by_manager_mahfth = True
         report.masahi_convert = False
+        report.return_masah_jm = True
+
         report.ajaml=text_36
 
 
