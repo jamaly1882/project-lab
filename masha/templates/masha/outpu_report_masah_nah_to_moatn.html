@@ -455,7 +455,7 @@ th {
 
     {% for location in locations|slice:":5" %}
     <tr>
-        <td>{{ forloop.counter }}</td>
+        <td></td>
         <td>{{ location.easting|default:"-" }}</td>
         <td>-</td>
         <td>{{ location.northing|default:"-" }}</td>
@@ -466,7 +466,7 @@ th {
     {% for row in "12345" %}
     {% if forloop.counter > locations|length %}
     <tr>
-        <td>{{ forloop.counter }}</td>
+        <td></td>
         <td></td>
         <td></td>
         <td></td>
