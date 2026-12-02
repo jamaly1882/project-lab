@@ -104,6 +104,15 @@ th {
     color: #000000;
 }
 
+.coordinates-table td {
+    height: 24px;
+}
+
+/* جدول المساحات ومنسوب الشارع: بلا خط علوي حتى لا يتضاعف الخط مع الجدول السابق */
+.summary-table tr:first-child td {
+    border-top: none;
+}
+
 .location-image {
     width: 100%;
     height: 200px;
@@ -127,11 +136,42 @@ th {
     font-size: 13px;
 }
 
-.report-footer {
-    padding-top: 5px;
+/* فاصل أبيض صغير جداً بين الأقسام (لا يُرى) */
+.section-gap {
+    height: 3px;
+    background: #ffffff;
+}
+
+/* توقيعات نهاية الورقة */
+.signatures {
+    margin-top: 10px;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.signatures td {
+    width: 50%;
+    padding: 0;
+    border: none;
+    vertical-align: top;
+}
+
+.signature-box {
+    width: 70%;
+    margin: 0 auto;
+}
+
+.signature-title {
+    padding: 5px 8px;
+    background: #000661;
+    color: #ffffff;
     text-align: center;
     font-size: 13px;
     font-weight: bold;
+}
+
+.signature-space {
+    height: 60px;
 }
 
 </style>
@@ -166,7 +206,7 @@ th {
         <td style="width:32%;">
             <table class="report-meta" dir="rtl">
                 <tr>
-                    <td>فرع مديرية: {{ xx.mahfth.name|default:"-" }}</td>
+                    <td>فرع: {{ xx.mahfth.name|default:"-" }}</td>
                 </tr>
                 <tr>
                     <td>رقم التقرير: {{ masah.id }}</td>
@@ -207,22 +247,28 @@ th {
         <td class="label-cell">اسم مقدم الطلب</td>
         <td class="value-cell">{{ xx.name_wk|default:"-" }}</td>
 
+        <td class="label-cell">رقم الهاتف</td>
+        <td class="value-cell">
+            {% if xx.phone_wk and xx.phone_wk != "0" %}
+                {{ xx.phone_wk }}
+            {% else %}
+                -
+            {% endif %}
+        </td>
+
         <td class="label-cell">رقم الهوية</td>
         <td class="value-cell">{{ xx.card_id_wk|default:"-" }}</td>
-
-        <td class="label-cell">نوع الهوية</td>
-        <td class="value-cell">{{ xx.saft_sahb_talab|default:"-" }}</td>
     </tr>
 
     <tr>
         <td class="label-cell">اسم المالك</td>
         <td class="value-cell">{{ xx.name|default:"-" }}</td>
 
+        <td class="label-cell">رقم الهاتف</td>
+        <td class="value-cell">{{ xx.phone|default:"-" }}</td>
+
         <td class="label-cell">رقم الهوية</td>
         <td class="value-cell">{{ xx.card_id|default:"-" }}</td>
-
-        <td class="label-cell">نوع الهوية</td>
-        <td class="value-cell">{{ xx.saft_sahb_talab|default:"-" }}</td>
     </tr>
 
     <tr>
@@ -255,6 +301,8 @@ th {
         </td>
     </tr>
 </table>
+
+<div class="section-gap"></div>
 
 
 <!-- ===================================================== -->
@@ -314,14 +362,36 @@ th {
     </tr>
     {% endfor %}
 
-    <tr>
-        <td class="label-cell" colspan="1">المساحة بحسب الإسقاط</td>
-        <td class="value-cell">{{ xx.erea_asqt|default:"-" }}</td>
+</table>
 
-        <td class="label-cell" colspan="2">المساحة بحسب وثيقة الملكية</td>
-        <td class="value-cell" colspan="2">{{ xx.erea_baser|default:"-" }}</td>
+
+<!-- ===================================================== -->
+<!-- المساحات ومنسوب الشارع -->
+<!-- ===================================================== -->
+
+<table class="summary-table" dir="rtl">
+    <colgroup>
+        <col style="width:37%;">
+        <col style="width:15%;">
+        <col style="width:22%;">
+        <col style="width:26%;">
+    </colgroup>
+
+    <tr>
+        <td class="label-cell">المساحة بحسب وثيقة الملكية</td>
+        <td class="value-cell">{{ xx.erea_baser|default:"-" }}</td>
+
+        <td class="label-cell">المساحة بحسب الإسقاط</td>
+        <td class="value-cell">{{ xx.erea_asqt|default:"-" }}</td>
+    </tr>
+
+    <tr>
+        <td class="label-cell" colspan="2">منسوب الشارع</td>
+        <td class="value-cell" colspan="2">{{ masah.mnsobe|default:"-" }}</td>
     </tr>
 </table>
+
+<div class="section-gap"></div>
 
 
 <!-- ===================================================== -->
@@ -346,6 +416,8 @@ th {
     </tr>
 </table>
 
+<div class="section-gap"></div>
+
 
 <!-- ===================================================== -->
 <!-- إحداثيات محضر خط التنظيم -->
@@ -355,7 +427,7 @@ th {
     احداثيات محضر خط التنظيم
 </div>
 
-<table dir="rtl">
+<table class="coordinates-table" dir="rtl">
     <colgroup>
         <col style="width:20%;">
         <col style="width:30%;">
@@ -372,7 +444,7 @@ th {
         <td class="label-cell">الرمز</td>
     </tr>
 
-    {% for location in locations %}
+    {% for location in locations|slice:":5" %}
     <tr>
         <td>{{ forloop.counter }}</td>
         <td>{{ location.easting|default:"-" }}</td>
@@ -380,25 +452,43 @@ th {
         <td>{{ location.northing|default:"-" }}</td>
         <td>-</td>
     </tr>
-    {% empty %}
+    {% endfor %}
+
+    {% for row in "12345" %}
+    {% if forloop.counter > locations|length %}
     <tr>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td>{{ forloop.counter }}</td>
+        <td></td>
+        <td></td>
+        <td></td>
+        <td></td>
     </tr>
+    {% endif %}
     {% endfor %}
 </table>
 
 
 <!-- ===================================================== -->
-<!-- تذييل التقرير -->
+<!-- تذييل التقرير - التوقيعات -->
 <!-- ===================================================== -->
 
-<div class="report-footer">
-    صادر من قسم المساحة
-</div>
+<table class="signatures" dir="rtl">
+    <tr>
+        <td>
+            <div class="signature-box">
+                <div class="signature-title">مهندس الإسقاط المساحي</div>
+                <div class="signature-space"></div>
+            </div>
+        </td>
+
+        <td>
+            <div class="signature-box">
+                <div class="signature-title">رئيس قسم المساحة</div>
+                <div class="signature-space"></div>
+            </div>
+        </td>
+    </tr>
+</table>
 
 </body>
 </html>
