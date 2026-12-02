@@ -2625,6 +2625,23 @@ def generate_pdf_response(
 # REPORT
 # ============================================================
 
+def _coord_number(value):
+    """
+    إرجاع الإحداثي بدون كسر عشري إذا كان رقماً صحيحاً
+    (400000 بدل 400000.0)
+    """
+
+    try:
+
+        number = float(value)
+
+    except (TypeError, ValueError):
+
+        return value
+
+    return int(number) if number.is_integer() else number
+
+
 def outpu_report_masah_nah_to_moatn(
     request,
     id
@@ -2694,6 +2711,31 @@ def outpu_report_masah_nah_to_moatn(
 
 
         # ====================================================
+        # إحداثيات محضر خط التنظيم
+        # تُقرأ من Location (شاشة التقرير) أولاً،
+        # ثم من Location_Utm (شاشة إضافة موقع جغرافي)
+        # ====================================================
+
+        locations = [
+            {
+                "easting": _coord_number(loc.longitude),
+                "northing": _coord_number(loc.latitude),
+            }
+            for loc in Location.objects.filter(form=xx).order_by("id")
+        ]
+
+        if not locations:
+
+            locations = [
+                {
+                    "easting": _coord_number(loc.easting),
+                    "northing": _coord_number(loc.northing),
+                }
+                for loc in Location_Utm.objects.filter(form=xx).order_by("id")
+            ]
+
+
+        # ====================================================
         # صورة رأس التقرير
         # ====================================================
 
@@ -2756,6 +2798,9 @@ def outpu_report_masah_nah_to_moatn(
 
             "ss":
                 ss,
+
+            "locations":
+                locations,
 
             "xx":
                 xx,
@@ -4109,15 +4154,17 @@ def edit_report_ajax(request,id):
        
 
         # ───── إنشاء موقع إذا كانت الإحداثيات موجودة ─────
-        if hid_map_location == "احدثيات" and latitude and longitude:
+        if hid_map_location in ("إحداثيات", "احدثيات") and latitude and longitude:
             try:
                 latitude = float(latitude)
                 longitude = float(longitude)
-                Location.objects.create(
-                    name=name,
-                    latitude=latitude,
-                    longitude=longitude,
-                    form=form_obj
+                Location.objects.update_or_create(
+                    form=form_obj,
+                    defaults={
+                        "name": name,
+                        "latitude": latitude,
+                        "longitude": longitude,
+                    },
                 )
             except ValueError:
                 return JsonResponse({"error": "Invalid coordinates"}, status=400)
@@ -4512,15 +4559,17 @@ def add_abade_report_masahi(request, id):
         form.save()
 
         # ───── إنشاء موقع إذا كانت الإحداثيات موجودة ─────
-        if hid_map_location == "إحداثيات" and latitude and longitude:
+        if hid_map_location in ("إحداثيات", "احدثيات") and latitude and longitude:
             try:
                 latitude = float(latitude)
                 longitude = float(longitude)
-                Location.objects.create(
-                    name=name,
-                    latitude=latitude,
-                    longitude=longitude,
-                    form=form_obj
+                Location.objects.update_or_create(
+                    form=form_obj,
+                    defaults={
+                        "name": name,
+                        "latitude": latitude,
+                        "longitude": longitude,
+                    },
                 )
             except ValueError:
                 return HttpResponse("Invalid coordinates", status=400)
