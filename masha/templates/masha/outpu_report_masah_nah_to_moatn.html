@@ -1043,7 +1043,7 @@ th {
             size="+3"
             color="#FFFFFF"
         >
-            احداثيات خط التنظيم
+احداثيات محضر خط التنظيم
         </font>
 
     </td>
@@ -1089,12 +1089,14 @@ th {
 <!-- الاحداثيات -->
 <!-- ===================================================== -->
 
+{% for location in locations %}
+
 <tr>
 
     <td colspan="5" align="center">
 
         <font size="+1">
-            {{ ss.longitude|default:"-" }}
+            {{ location.northing|default:"-" }}
         </font>
 
     </td>
@@ -1103,52 +1105,32 @@ th {
     <td colspan="5" align="center">
 
         <font size="+1">
-            {{ ss.latitude|default:"-" }}
+            {{ location.easting|default:"-" }}
         </font>
 
     </td>
 
 </tr>
 
-
-<!-- ===================================================== -->
-<!-- الصفوف الإضافية -->
-<!-- ===================================================== -->
+{% empty %}
 
 <tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
+
+    <td colspan="5" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
+    <td colspan="5" align="center">
+
+        <font size="+1">-</font>
+
+    </td>
+
 </tr>
 
-<tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
-</tr>
-
-<tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
-</tr>
-
-<tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
-</tr>
-
-<tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
-</tr>
-
-<tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
-</tr>
-
-<tr>
-    <td colspan="5" align="center">--</td>
-    <td colspan="5" align="center">--</td>
-</tr>
+{% endfor %}
 
 
 <!-- ===================================================== -->
