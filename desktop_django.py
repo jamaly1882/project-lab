@@ -1,3 +1,4 @@
+
 # -*- coding: utf-8 -*-
 
 import os
@@ -8,6 +9,7 @@ import shutil
 import datetime
 import threading
 import traceback
+import ctypes
 
 import webview
 
@@ -22,21 +24,10 @@ os.environ["PYTHONIOENCODING"] = "utf-8"
 
 # ============================================================
 # LOCALHOST / PROXY
-#
-# منع أي Proxy أو إعداد شبكة من التأثير على الاتصال المحلي
 # ============================================================
 
-os.environ["NO_PROXY"] = (
-    "127.0.0.1,"
-    "localhost,"
-    "::1"
-)
-
-os.environ["no_proxy"] = (
-    "127.0.0.1,"
-    "localhost,"
-    "::1"
-)
+os.environ["NO_PROXY"] = "127.0.0.1,localhost,::1"
+os.environ["no_proxy"] = "127.0.0.1,localhost,::1"
 
 
 # ============================================================
@@ -44,9 +35,7 @@ os.environ["no_proxy"] = (
 # ============================================================
 
 PORT = 8000
-
 LOCK_PORT = 50000
-
 APP_NAME = "نظام المساحة الإلكتروني"
 
 
@@ -54,65 +43,29 @@ APP_NAME = "نظام المساحة الإلكتروني"
 # FROZEN
 # ============================================================
 
-IS_FROZEN = bool(
-    getattr(
-        sys,
-        "frozen",
-        False
-    )
-)
+IS_FROZEN = bool(getattr(sys, "frozen", False))
 
 
 # ============================================================
-# EXE DIR
+# EXE DIR / BUNDLE DIR
 # ============================================================
 
 if IS_FROZEN:
-
-    EXE_DIR = os.path.dirname(
-        os.path.abspath(
-            sys.executable
-        )
-    )
-
-    BUNDLE_DIR = os.path.abspath(
-        getattr(
-            sys,
-            "_MEIPASS",
-            EXE_DIR
-        )
-    )
-
+    EXE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    BUNDLE_DIR = os.path.abspath(getattr(sys, "_MEIPASS", EXE_DIR))
 else:
-
-    EXE_DIR = os.path.dirname(
-        os.path.abspath(
-            __file__
-        )
-    )
-
+    EXE_DIR = os.path.dirname(os.path.abspath(__file__))
     BUNDLE_DIR = EXE_DIR
-
-
-# ============================================================
-# BASE DIR
-# ============================================================
 
 BASE_DIR = EXE_DIR
 
 
 # ============================================================
-# ENV
+# ENVIRONMENT
 # ============================================================
 
-os.environ[
-    "EREA_APP_DIR"
-] = BASE_DIR
-
-
-os.environ[
-    "DJANGO_SETTINGS_MODULE"
-] = "erea.settings"
+os.environ["EREA_APP_DIR"] = BASE_DIR
+os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
 
 
 # ============================================================
@@ -120,19 +73,82 @@ os.environ[
 # ============================================================
 
 if BUNDLE_DIR not in sys.path:
-
-    sys.path.insert(
-        0,
-        BUNDLE_DIR
-    )
-
+    sys.path.insert(0, BUNDLE_DIR)
 
 if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
 
-    sys.path.insert(
-        0,
-        BASE_DIR
+
+# ============================================================
+# APP DATA DIRECTORY
+# EXE: LOCALAPPDATA\Erea\data
+# DEVELOPMENT: PROJECT DIRECTORY
+# ============================================================
+
+if IS_FROZEN:
+    LOCAL_APP_DATA = os.environ.get(
+        "LOCALAPPDATA",
+        os.path.join(
+            os.path.expanduser("~"),
+            "AppData",
+            "Local"
+        )
     )
+
+    APP_DATA_DIR = os.path.join(
+        LOCAL_APP_DATA,
+        "Erea",
+        "data"
+    )
+else:
+    APP_DATA_DIR = BASE_DIR
+
+os.makedirs(APP_DATA_DIR, exist_ok=True)
+
+
+# ============================================================
+# HIDE WINDOWS PATH
+# ============================================================
+
+def hide_windows_path(path):
+    """إخفاء مسار أو ملف في Windows دون تغيير بقية خصائصه."""
+
+    if os.name != "nt":
+        return False
+
+    try:
+        if not os.path.exists(path):
+            return False
+
+        FILE_ATTRIBUTE_HIDDEN = 0x02
+
+        attributes = ctypes.windll.kernel32.GetFileAttributesW(
+            str(path)
+        )
+
+        if attributes == -1:
+            return False
+
+        result = ctypes.windll.kernel32.SetFileAttributesW(
+            str(path),
+            attributes | FILE_ATTRIBUTE_HIDDEN
+        )
+
+        return bool(result)
+
+    except Exception:
+        return False
+
+
+# ============================================================
+# HIDE APP DATA FOLDERS
+# ============================================================
+
+if IS_FROZEN:
+    EREA_PARENT_DIR = os.path.dirname(APP_DATA_DIR)
+
+    hide_windows_path(EREA_PARENT_DIR)
+    hide_windows_path(APP_DATA_DIR)
 
 
 # ============================================================
@@ -140,22 +156,19 @@ if BASE_DIR not in sys.path:
 # ============================================================
 
 DATABASE_PATH = os.path.join(
-    BASE_DIR,
+    APP_DATA_DIR,
     "db.sqlite3"
 )
-
 
 INITIAL_DATABASE_PATH = os.path.join(
     BUNDLE_DIR,
     "db.sqlite3"
 )
 
-
 MEDIA_PATH = os.path.join(
     BASE_DIR,
     "media"
 )
-
 
 INITIAL_MEDIA_IMAGES_PATH = os.path.join(
     BUNDLE_DIR,
@@ -163,17 +176,28 @@ INITIAL_MEDIA_IMAGES_PATH = os.path.join(
     "images"
 )
 
-
 MEDIA_IMAGES_PATH = os.path.join(
     MEDIA_PATH,
     "images"
 )
 
 
-BACKUP_PATH = os.path.join(
-    BASE_DIR,
-    "backup"
-)
+# ============================================================
+# BACKUP PATH
+# EXE: APPDATA
+# DEVELOPMENT: PROJECT
+# ============================================================
+
+if IS_FROZEN:
+    BACKUP_PATH = os.path.join(
+        APP_DATA_DIR,
+        "backup"
+    )
+else:
+    BACKUP_PATH = os.path.join(
+        BASE_DIR,
+        "backup"
+    )
 
 
 SESSION_PATH = os.path.join(
@@ -181,17 +205,22 @@ SESSION_PATH = os.path.join(
     "session"
 )
 
-
 STATIC_PATH = os.path.join(
     BASE_DIR,
     "static"
 )
 
-
 LOG_PATH = os.path.join(
     BASE_DIR,
     "logs"
 )
+
+
+# ============================================================
+# PASS DATABASE PATH TO DJANGO
+# ============================================================
+
+os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
 
 
 # ============================================================
@@ -205,38 +234,23 @@ LOG_FILE = os.path.join(
 
 
 def write_log(message):
-
     try:
+        os.makedirs(LOG_PATH, exist_ok=True)
 
-        os.makedirs(
-            LOG_PATH,
-            exist_ok=True
+        timestamp = datetime.datetime.now().strftime(
+            "%Y-%m-%d %H:%M:%S"
         )
 
-        timestamp = (
-            datetime.datetime.now()
-            .strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
-        )
-
-        text = (
-            f"[{timestamp}] "
-            f"{message}"
-        )
+        text = f"[{timestamp}] {message}"
 
         with open(
             LOG_FILE,
             "a",
             encoding="utf-8"
         ) as f:
-
-            f.write(
-                text + "\n"
-            )
+            f.write(text + "\n")
 
     except Exception:
-
         pass
 
 
@@ -247,46 +261,31 @@ def write_log(message):
 def prepare_directories():
 
     directories = [
-
         BASE_DIR,
-
+        APP_DATA_DIR,
         MEDIA_PATH,
-
         MEDIA_IMAGES_PATH,
-
         BACKUP_PATH,
-
         SESSION_PATH,
-
         STATIC_PATH,
-
         LOG_PATH,
-
     ]
 
-
     for directory in directories:
-
         try:
-
-            os.makedirs(
-                directory,
-                exist_ok=True
-            )
+            os.makedirs(directory, exist_ok=True)
 
         except Exception:
+            write_log("ERROR CREATING DIRECTORY")
+            write_log(directory)
+            write_log(traceback.format_exc())
 
-            write_log(
-                "ERROR CREATING DIRECTORY:"
-            )
-
-            write_log(
-                directory
-            )
-
-            write_log(
-                traceback.format_exc()
-            )
+    # إخفاء مجلدات البيانات والنسخ الاحتياطية والسجلات
+    if IS_FROZEN:
+        hide_windows_path(os.path.dirname(APP_DATA_DIR))
+        hide_windows_path(APP_DATA_DIR)
+        hide_windows_path(BACKUP_PATH)
+        hide_windows_path(LOG_PATH)
 
 
 # ============================================================
@@ -296,96 +295,44 @@ def prepare_directories():
 def prepare_database():
 
     try:
-
+        write_log("================================")
+        write_log("PREPARE DATABASE")
+        write_log(f"DATABASE_PATH = {DATABASE_PATH}")
         write_log(
-            "================================"
+            f"INITIAL_DATABASE_PATH = {INITIAL_DATABASE_PATH}"
         )
 
-        write_log(
-            "PREPARE DATABASE"
-        )
+        # قاعدة البيانات موجودة بالفعل
+        if os.path.isfile(DATABASE_PATH):
+            write_log("DATABASE ALREADY EXISTS")
 
-        write_log(
-            f"DATABASE_PATH = "
-            f"{DATABASE_PATH}"
-        )
-
-        write_log(
-            f"INITIAL_DATABASE_PATH = "
-            f"{INITIAL_DATABASE_PATH}"
-        )
-
-
-        # ----------------------------------------------------
-        # قاعدة البيانات الخارجية موجودة
-        # ----------------------------------------------------
-
-        if os.path.isfile(
-            DATABASE_PATH
-        ):
-
-            write_log(
-                "DATABASE ALREADY EXISTS"
-            )
+            hide_windows_path(DATABASE_PATH)
 
             return True
 
-
-        # ----------------------------------------------------
-        # البحث عن قاعدة البيانات داخل Bundle
-        # ----------------------------------------------------
-
-        if not os.path.isfile(
-            INITIAL_DATABASE_PATH
-        ):
-
-            write_log(
-                "INITIAL DATABASE NOT FOUND"
-            )
-
+        # قاعدة البيانات الأولية غير موجودة
+        if not os.path.isfile(INITIAL_DATABASE_PATH):
+            write_log("INITIAL DATABASE NOT FOUND")
             return False
 
-
-        # ----------------------------------------------------
-        # نسخ قاعدة البيانات
-        # ----------------------------------------------------
-
+        # نسخ قاعدة البيانات الأولية
         shutil.copy2(
-
             INITIAL_DATABASE_PATH,
-
             DATABASE_PATH
-
         )
 
+        write_log("INITIAL DATABASE COPIED")
+        write_log(f"FROM: {INITIAL_DATABASE_PATH}")
+        write_log(f"TO: {DATABASE_PATH}")
 
-        write_log(
-            "INITIAL DATABASE COPIED"
-        )
-
-        write_log(
-            f"FROM: "
-            f"{INITIAL_DATABASE_PATH}"
-        )
-
-        write_log(
-            f"TO: "
-            f"{DATABASE_PATH}"
-        )
+        # إخفاء ملف قاعدة البيانات
+        hide_windows_path(DATABASE_PATH)
 
         return True
 
-
     except Exception:
-
-        write_log(
-            "ERROR prepare_database"
-        )
-
-        write_log(
-            traceback.format_exc()
-        )
-
+        write_log("ERROR prepare_database")
+        write_log(traceback.format_exc())
         return False
 
 
@@ -396,64 +343,27 @@ def prepare_database():
 def prepare_media_images():
 
     try:
-
         os.makedirs(
             MEDIA_IMAGES_PATH,
             exist_ok=True
         )
 
+        write_log("================================")
+        write_log("PREPARE MEDIA IMAGES")
+        write_log(f"INITIAL = {INITIAL_MEDIA_IMAGES_PATH}")
+        write_log(f"DESTINATION = {MEDIA_IMAGES_PATH}")
 
-        write_log(
-            "================================"
-        )
-
-        write_log(
-            "PREPARE MEDIA IMAGES"
-        )
-
-        write_log(
-            f"INITIAL = "
-            f"{INITIAL_MEDIA_IMAGES_PATH}"
-        )
-
-        write_log(
-            f"DESTINATION = "
-            f"{MEDIA_IMAGES_PATH}"
-        )
-
-
-        # ----------------------------------------------------
-        # لا توجد صور داخل Bundle
-        # ----------------------------------------------------
-
-        if not os.path.isdir(
-            INITIAL_MEDIA_IMAGES_PATH
-        ):
-
-            write_log(
-                "NO INITIAL MEDIA IMAGES"
-            )
-
+        if not os.path.isdir(INITIAL_MEDIA_IMAGES_PATH):
+            write_log("NO INITIAL MEDIA IMAGES")
             return True
 
-
         copied_count = 0
-
         skipped_count = 0
-
         error_count = 0
 
-
-        # ----------------------------------------------------
-        # نسخ الصور والمجلدات الداخلية
-        # ----------------------------------------------------
-
         for root, dirs, files in os.walk(
-
             INITIAL_MEDIA_IMAGES_PATH
-
         ):
-
             for filename in files:
 
                 source = os.path.join(
@@ -461,140 +371,61 @@ def prepare_media_images():
                     filename
                 )
 
-
                 relative_path = os.path.relpath(
-
                     source,
-
                     INITIAL_MEDIA_IMAGES_PATH
-
                 )
-
 
                 destination = os.path.join(
-
                     MEDIA_IMAGES_PATH,
-
                     relative_path
-
                 )
-
 
                 destination_dir = os.path.dirname(
                     destination
                 )
 
-
                 os.makedirs(
-
                     destination_dir,
-
                     exist_ok=True
-
                 )
 
-
-                # ------------------------------------------------
-                # الصورة موجودة مسبقاً
-                # ------------------------------------------------
-
-                if os.path.isfile(
-                    destination
-                ):
-
+                # الصورة موجودة
+                if os.path.isfile(destination):
                     skipped_count += 1
-
                     continue
 
-
-                # ------------------------------------------------
                 # نسخ الصورة
-                # ------------------------------------------------
-
                 try:
-
                     shutil.copy2(
-
                         source,
-
                         destination
-
                     )
 
                     copied_count += 1
 
-                    write_log(
-                        f"COPIED: {source}"
-                    )
-
-                    write_log(
-                        f"TO: {destination}"
-                    )
+                    write_log(f"COPIED: {source}")
+                    write_log(f"TO: {destination}")
 
                 except Exception:
-
                     error_count += 1
 
-                    write_log(
-                        "ERROR COPYING IMAGE"
-                    )
+                    write_log("ERROR COPYING IMAGE")
+                    write_log(f"SOURCE: {source}")
+                    write_log(f"DESTINATION: {destination}")
+                    write_log(traceback.format_exc())
 
-                    write_log(
-                        f"SOURCE: {source}"
-                    )
+        write_log("================================")
+        write_log("MEDIA IMAGES RESULT")
+        write_log(f"MEDIA COPIED = {copied_count}")
+        write_log(f"MEDIA SKIPPED = {skipped_count}")
+        write_log(f"MEDIA ERRORS = {error_count}")
 
-                    write_log(
-                        f"DESTINATION: {destination}"
-                    )
-
-                    write_log(
-                        traceback.format_exc()
-                    )
-
-
-        # ----------------------------------------------------
-        # النتيجة
-        # ----------------------------------------------------
-
-        write_log(
-            "================================"
-        )
-
-        write_log(
-            "MEDIA IMAGES RESULT"
-        )
-
-        write_log(
-            f"MEDIA COPIED = "
-            f"{copied_count}"
-        )
-
-        write_log(
-            f"MEDIA SKIPPED = "
-            f"{skipped_count}"
-        )
-
-        write_log(
-            f"MEDIA ERRORS = "
-            f"{error_count}"
-        )
-
-
-        return (
-            error_count == 0
-        )
-
+        return error_count == 0
 
     except Exception:
-
-        write_log(
-            "ERROR prepare_media_images"
-        )
-
-        write_log(
-            traceback.format_exc()
-        )
-
+        write_log("ERROR prepare_media_images")
+        write_log(traceback.format_exc())
         return False
 
 
@@ -605,11 +436,7 @@ def prepare_media_images():
 def check_wkhtmltopdf():
 
     candidates = [
-
-        # ----------------------------------------------------
-        # داخل PyInstaller Bundle
-        # ----------------------------------------------------
-
+        # داخل PyInstaller
         os.path.join(
             BUNDLE_DIR,
             "wkhtmltopdf",
@@ -617,10 +444,7 @@ def check_wkhtmltopdf():
             "wkhtmltopdf.exe"
         ),
 
-        # ----------------------------------------------------
         # بجانب EXE
-        # ----------------------------------------------------
-
         os.path.join(
             BASE_DIR,
             "wkhtmltopdf",
@@ -628,83 +452,39 @@ def check_wkhtmltopdf():
             "wkhtmltopdf.exe"
         ),
 
-        # ----------------------------------------------------
         # تثبيت النظام
-        # ----------------------------------------------------
-
         r"C:\wkhtmltopdf\bin\wkhtmltopdf.exe",
-
     ]
 
-
-    write_log(
-        "================================"
-    )
-
-    write_log(
-        "CHECK WKHTMLTOPDF"
-    )
-
+    write_log("================================")
+    write_log("CHECK WKHTMLTOPDF")
 
     for path in candidates:
+        write_log(f"CHECK WKHTML: {path}")
 
-        write_log(
-            f"CHECK WKHTML: {path}"
-        )
+        if os.path.isfile(path):
 
+            os.environ["WKHTMLTOPDF_CMD"] = path
 
-        if os.path.isfile(
-            path
-        ):
-
-            # ------------------------------------------------
-            # متغير البرنامج
-            # ------------------------------------------------
-
-            os.environ[
-                "WKHTMLTOPDF_CMD"
-            ] = path
-
-
-            # ------------------------------------------------
-            # إضافة مجلد wkhtmltopdf إلى PATH
-            # ------------------------------------------------
-
-            wkhtml_dir = os.path.dirname(
-                path
-            )
-
+            wkhtml_dir = os.path.dirname(path)
 
             current_path = os.environ.get(
                 "PATH",
                 ""
             )
 
-
             if wkhtml_dir not in current_path:
-
-                os.environ[
-                    "PATH"
-                ] = (
-
+                os.environ["PATH"] = (
                     wkhtml_dir
                     + os.pathsep
                     + current_path
-
                 )
 
-
-            write_log(
-                f"WKHTML FOUND: {path}"
-            )
-
+            write_log(f"WKHTML FOUND: {path}")
 
             return path
 
-
-    write_log(
-        "WKHTMLTOPDF NOT FOUND"
-    )
+    write_log("WKHTMLTOPDF NOT FOUND")
 
     return None
 
@@ -716,113 +496,69 @@ def check_wkhtmltopdf():
 def backup_database():
 
     try:
-
-        if not os.path.isfile(
-            DATABASE_PATH
-        ):
-
+        if not os.path.isfile(DATABASE_PATH):
             write_log(
                 "BACKUP SKIPPED - DATABASE NOT FOUND"
             )
-
             return False
-
 
         os.makedirs(
             BACKUP_PATH,
             exist_ok=True
         )
 
+        # إخفاء مجلد النسخ الاحتياطية في EXE
+        if IS_FROZEN:
+            hide_windows_path(BACKUP_PATH)
 
-        timestamp = (
-            datetime.datetime.now()
-            .strftime(
-                "%Y%m%d_%H%M%S"
-            )
+        timestamp = datetime.datetime.now().strftime(
+            "%Y%m%d_%H%M%S"
         )
-
 
         backup_file = os.path.join(
-
             BACKUP_PATH,
-
             f"db_{timestamp}.sqlite3"
-
         )
-
 
         shutil.copy2(
-
             DATABASE_PATH,
-
             backup_file
-
         )
 
+        # إخفاء نسخة قاعدة البيانات الاحتياطية
+        if IS_FROZEN:
+            hide_windows_path(backup_file)
 
         write_log(
-            f"BACKUP CREATED: "
-            f"{backup_file}"
+            f"BACKUP CREATED: {backup_file}"
         )
 
-
-        # ----------------------------------------------------
         # الاحتفاظ بآخر 5 نسخ
-        # ----------------------------------------------------
-
         backups = sorted(
-
             [
-
-                os.path.join(
-                    BACKUP_PATH,
-                    name
-                )
-
-                for name in os.listdir(
-                    BACKUP_PATH
-                )
-
-                if name.lower().endswith(
-                    ".sqlite3"
-                )
-
+                os.path.join(BACKUP_PATH, name)
+                for name in os.listdir(BACKUP_PATH)
+                if name.lower().endswith(".sqlite3")
             ],
-
-            key=lambda p:
-                os.path.getmtime(p),
-
+            key=lambda p: os.path.getmtime(p),
             reverse=True
-
         )
-
 
         for old_file in backups[5:]:
-
             try:
-
-                os.remove(
-                    old_file
-                )
+                os.remove(old_file)
+                write_log(f"OLD BACKUP REMOVED: {old_file}")
 
             except Exception:
-
-                pass
-
+                write_log(
+                    f"FAILED TO REMOVE BACKUP: {old_file}"
+                )
 
         return True
 
-
     except Exception:
-
-        write_log(
-            "ERROR backup_database"
-        )
-
-        write_log(
-            traceback.format_exc()
-        )
-
+        write_log("ERROR backup_database")
+        write_log(traceback.format_exc())
         return False
 
 
@@ -834,250 +570,103 @@ def start_django():
 
     django_start_time = time.time()
 
-
     try:
+        os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
 
-        os.environ[
-            "DJANGO_SETTINGS_MODULE"
-        ] = "erea.settings"
+        # تأكيد تمرير مسار قاعدة البيانات
+        os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
 
-
-        write_log(
-            "================================"
-        )
-
-        write_log(
-            "START DJANGO"
-        )
-
+        write_log("================================")
+        write_log("START DJANGO")
 
         write_log(
             f"DJANGO SETTINGS = "
             f"{os.environ.get('DJANGO_SETTINGS_MODULE')}"
         )
 
-
-        write_log(
-            f"BASE_DIR = "
-            f"{BASE_DIR}"
-        )
-
-
-        write_log(
-            f"BUNDLE_DIR = "
-            f"{BUNDLE_DIR}"
-        )
-
-
-        # ----------------------------------------------------
-        # Django
-        # ----------------------------------------------------
+        write_log(f"BASE_DIR = {BASE_DIR}")
+        write_log(f"BUNDLE_DIR = {BUNDLE_DIR}")
+        write_log(f"DATABASE_PATH = {DATABASE_PATH}")
 
         from django.core.management import (
             execute_from_command_line
         )
 
-
-        write_log(
-            "DJANGO IMPORTED"
-        )
-
-
-        # ----------------------------------------------------
-        # تشغيل Django
-        # ----------------------------------------------------
+        write_log("DJANGO IMPORTED")
 
         execute_from_command_line([
-
             "manage.py",
-
             "runserver",
-
             f"127.0.0.1:{PORT}",
-
             "--noreload",
-
             "--insecure",
-
         ])
 
-
     except Exception:
-
-        write_log(
-            "ERROR DJANGO"
-        )
-
-        write_log(
-            traceback.format_exc()
-        )
-
+        write_log("ERROR DJANGO")
+        write_log(traceback.format_exc())
 
     finally:
-
-        elapsed = (
-            time.time()
-            - django_start_time
-        )
-
+        elapsed = time.time() - django_start_time
 
         write_log(
-            f"DJANGO THREAD ENDED "
-            f"AFTER {elapsed:.2f} SEC"
+            f"DJANGO THREAD ENDED AFTER {elapsed:.2f} SEC"
         )
 
 
 # ============================================================
 # WAIT FOR DJANGO
-#
-# مهم:
-# لا نقوم بفتح الصفحة الرئيسية هنا.
-#
-# نتحقق فقط من أن المنفذ 8000 أصبح مفتوحاً.
-#
-# هذا يمنع الصفحة الرئيسية من أن تُنفذ مرتين:
-#
-# 1. مرة أثناء الانتظار
-# 2. مرة داخل WebView
-#
 # ============================================================
 
-def wait_for_django(
-    timeout=60
-):
+def wait_for_django(timeout=60):
 
     start = time.time()
 
+    write_log("================================")
+    write_log("WAITING FOR DJANGO PORT")
 
-    write_log(
-        "================================"
-    )
-
-    write_log(
-        "WAITING FOR DJANGO PORT"
-    )
-
-
-    while (
-        time.time() - start
-        < timeout
-    ):
+    while time.time() - start < timeout:
 
         sock = None
 
-
         try:
-
-            # ------------------------------------------------
-            # إنشاء Socket
-            # ------------------------------------------------
-
             sock = socket.socket(
-
                 socket.AF_INET,
-
                 socket.SOCK_STREAM
-
             )
 
-
-            sock.settimeout(
-                0.5
-            )
-
-
-            # ------------------------------------------------
-            # الاتصال بـ localhost
-            # ------------------------------------------------
+            sock.settimeout(0.5)
 
             result = sock.connect_ex(
-
-                (
-                    "127.0.0.1",
-                    PORT
-                )
-
+                ("127.0.0.1", PORT)
             )
 
-
-            # ------------------------------------------------
-            # إغلاق Socket
-            # ------------------------------------------------
-
             sock.close()
-
             sock = None
 
-
-            # ------------------------------------------------
-            # المنفذ أصبح جاهزاً
-            # ------------------------------------------------
-
             if result == 0:
+                elapsed = time.time() - start
 
-                elapsed = (
-                    time.time()
-                    - start
-                )
-
-
-                write_log(
-                    "DJANGO PORT READY"
-                )
-
-
-                write_log(
-                    f"PORT = {PORT}"
-                )
-
-
-                write_log(
-                    f"READY AFTER "
-                    f"{elapsed:.2f} SEC"
-                )
-
+                write_log("DJANGO PORT READY")
+                write_log(f"PORT = {PORT}")
+                write_log(f"READY AFTER {elapsed:.2f} SEC")
 
                 return True
-
 
         except Exception:
 
             if sock is not None:
-
                 try:
-
                     sock.close()
-
                 except Exception:
-
                     pass
 
+        time.sleep(0.2)
 
-        time.sleep(
-            0.2
-        )
+    elapsed = time.time() - start
 
-
-    # --------------------------------------------------------
-    # Timeout
-    # --------------------------------------------------------
-
-    elapsed = (
-        time.time()
-        - start
-    )
-
-
-    write_log(
-        "DJANGO PORT TIMEOUT"
-    )
-
-
-    write_log(
-        f"TIMEOUT AFTER "
-        f"{elapsed:.2f} SEC"
-    )
-
+    write_log("DJANGO PORT TIMEOUT")
+    write_log(f"TIMEOUT AFTER {elapsed:.2f} SEC")
 
     return False
 
@@ -1088,30 +677,18 @@ def wait_for_django(
 
 class Api:
 
-
     def minimize(self):
-
         try:
-
             if webview.windows:
-
                 webview.windows[0].minimize()
-
         except Exception:
-
             pass
 
-
     def close(self):
-
         try:
-
             if webview.windows:
-
                 webview.windows[0].destroy()
-
         except Exception:
-
             pass
 
 
@@ -1123,243 +700,104 @@ def main():
 
     application_start = time.time()
 
-
     try:
+        write_log("")
+        write_log("================================")
+        write_log("START APPLICATION")
+        write_log("================================")
 
-        # ----------------------------------------------------
-        # START LOG
-        # ----------------------------------------------------
-
-        write_log(
-            ""
-        )
-
-        write_log(
-            "================================"
-        )
-
-        write_log(
-            "START APPLICATION"
-        )
+        write_log(f"EXE_DIR = {EXE_DIR}")
+        write_log(f"BUNDLE_DIR = {BUNDLE_DIR}")
+        write_log(f"BASE_DIR = {BASE_DIR}")
+        write_log(f"APP_DATA_DIR = {APP_DATA_DIR}")
+        write_log(f"DATABASE_PATH = {DATABASE_PATH}")
+        write_log(f"BACKUP_PATH = {BACKUP_PATH}")
+        write_log(f"LOG_PATH = {LOG_PATH}")
+        write_log(f"IS_FROZEN = {IS_FROZEN}")
+        write_log(f"PORT = {PORT}")
 
         write_log(
-            "================================"
+            f"NO_PROXY = {os.environ.get('NO_PROXY')}"
         )
 
-
-        write_log(
-            f"EXE_DIR = {EXE_DIR}"
-        )
-
-
-        write_log(
-            f"BUNDLE_DIR = {BUNDLE_DIR}"
-        )
-
-
-        write_log(
-            f"BASE_DIR = {BASE_DIR}"
-        )
-
-
-        write_log(
-            f"IS_FROZEN = {IS_FROZEN}"
-        )
-
-
-        write_log(
-            f"PORT = {PORT}"
-        )
-
-
-        # ----------------------------------------------------
-        # PROXY
-        # ----------------------------------------------------
-
-        write_log(
-            f"NO_PROXY = "
-            f"{os.environ.get('NO_PROXY')}"
-        )
-
-
-        # ----------------------------------------------------
-        # DIRECTORIES
-        # ----------------------------------------------------
-
+        # المجلدات
         prepare_directories()
 
-
-        # ----------------------------------------------------
-        # DATABASE
-        # ----------------------------------------------------
-
+        # قاعدة البيانات
         if not prepare_database():
-
             write_log(
                 "WARNING: DATABASE PREPARATION FAILED"
             )
 
-
-        # ----------------------------------------------------
-        # MEDIA
-        # ----------------------------------------------------
-
+        # الصور
         if not prepare_media_images():
-
             write_log(
                 "WARNING: MEDIA PREPARATION FAILED"
             )
 
-
-        # ----------------------------------------------------
         # WKHTMLTOPDF
-        # ----------------------------------------------------
-
         check_wkhtmltopdf()
 
-
-        # ----------------------------------------------------
-        # BACKUP
-        # ----------------------------------------------------
-
+        # النسخة الاحتياطية
         backup_database()
 
-
-        # ----------------------------------------------------
-        # START DJANGO THREAD
-        # ----------------------------------------------------
-
-        write_log(
-            "CREATING DJANGO THREAD"
-        )
-
+        # تشغيل Django
+        write_log("CREATING DJANGO THREAD")
 
         django_thread = threading.Thread(
-
             target=start_django,
-
             daemon=True
-
         )
-
 
         django_thread.start()
 
+        write_log("DJANGO THREAD STARTED")
 
-        write_log(
-            "DJANGO THREAD STARTED"
-        )
-
-
-        # ----------------------------------------------------
-        # WAIT FOR DJANGO
-        # ----------------------------------------------------
-
+        # انتظار Django
         if not wait_for_django():
-
-            write_log(
-                "DJANGO DID NOT START"
-            )
-
-
+            write_log("DJANGO DID NOT START")
             return
 
-
-        # ----------------------------------------------------
-        # WEBVIEW
-        # ----------------------------------------------------
-
+        # WebView
         webview_start_time = time.time()
 
-
-        write_log(
-            "CREATING WEBVIEW WINDOW"
-        )
-
+        write_log("CREATING WEBVIEW WINDOW")
 
         window = webview.create_window(
-
             APP_NAME,
-
             f"http://127.0.0.1:{PORT}/",
-
             width=1400,
-
             height=900,
-
             resizable=True,
-
             text_select=True,
-
             js_api=Api(),
-
         )
 
-
-        write_log(
-            "WEBVIEW WINDOW CREATED"
-        )
-
-
-        write_log(
-            "STARTING WEBVIEW"
-        )
-
-
-        # ----------------------------------------------------
-        # تشغيل WebView
-        # ----------------------------------------------------
+        write_log("WEBVIEW WINDOW CREATED")
+        write_log("STARTING WEBVIEW")
 
         webview.start()
 
-
-        webview_elapsed = (
-            time.time()
-            - webview_start_time
-        )
-
+        webview_elapsed = time.time() - webview_start_time
 
         write_log(
-            f"WEBVIEW ENDED "
-            f"AFTER {webview_elapsed:.2f} SEC"
+            f"WEBVIEW ENDED AFTER {webview_elapsed:.2f} SEC"
         )
-
 
     except Exception:
-
-        write_log(
-            "================================"
-        )
-
-        write_log(
-            "FATAL ERROR"
-        )
-
-        write_log(
-            traceback.format_exc()
-        )
-
+        write_log("================================")
+        write_log("FATAL ERROR")
+        write_log(traceback.format_exc())
 
     finally:
+        application_elapsed = time.time() - application_start
 
-        application_elapsed = (
-            time.time()
-            - application_start
-        )
-
-
+        write_log("================================")
         write_log(
-            "================================"
+            f"APPLICATION ENDED AFTER "
+            f"{application_elapsed:.2f} SEC"
         )
-
-        write_log(
-            f"APPLICATION ENDED "
-            f"AFTER {application_elapsed:.2f} SEC"
-        )
-
-        write_log(
-            "================================"
-        )
+        write_log("================================")
 
 
 # ============================================================
@@ -1367,5 +805,4 @@ def main():
 # ============================================================
 
 if __name__ == "__main__":
-
     main()

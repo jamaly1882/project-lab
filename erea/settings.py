@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 
+# -*- coding: utf-8 -*-
 """
 Django settings for erea project.
 """
@@ -7,6 +7,7 @@ Django settings for erea project.
 import os
 import sys
 import logging
+import ctypes
 from pathlib import Path
 
 
@@ -18,66 +19,34 @@ BASE_SOURCE_DIR = Path(__file__).resolve().parent.parent
 
 
 # ============================================================
-# هل البرنامج يعمل كـ EXE؟
+# FROZEN
 # ============================================================
 
-IS_FROZEN = bool(
-    getattr(sys, "frozen", False)
-)
+IS_FROZEN = bool(getattr(sys, "frozen", False))
 
 
 # ============================================================
 # APP DIRECTORY
-#
-# أثناء التطوير:
-# D:\erea
-#
-# أثناء EXE:
-# المجلد الذي يوجد فيه نظام_المساحة.exe
 # ============================================================
 
 if IS_FROZEN:
-
-    APP_DIR = Path(
-        os.path.abspath(
-            os.path.dirname(
-                sys.executable
-            )
-        )
-    )
-
+    APP_DIR = Path(os.path.abspath(os.path.dirname(sys.executable)))
 else:
-
     APP_DIR = BASE_SOURCE_DIR
 
 
 # ============================================================
 # PYINSTALLER BUNDLE DIRECTORY
-#
-# EXE:
-# _MEIPASS
-#
-# التطوير:
-# D:\erea
 # ============================================================
 
 if IS_FROZEN:
-
-    BUNDLE_DIR = Path(
-        getattr(
-            sys,
-            "_MEIPASS",
-            APP_DIR
-        )
-    )
-
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
 else:
-
     BUNDLE_DIR = BASE_SOURCE_DIR
 
 
 # ============================================================
-# BASE_DIR
+# BASE DIR
 # ============================================================
 
 BASE_DIR = APP_DIR
@@ -87,16 +56,14 @@ BASE_DIR = APP_DIR
 # SECRET KEY
 # ============================================================
 
-SECRET_KEY = (
-    "django-insecure-change-this-key"
-)
+SECRET_KEY = "django-insecure-change-this-key"
 
 
 # ============================================================
 # DEBUG
 # ============================================================
 
-DEBUG = True
+DEBUG = False
 
 
 # ============================================================
@@ -107,22 +74,20 @@ ALLOWED_HOSTS = [
     "127.0.0.1",
     "localhost",
 ]
+
 if DEBUG:
-    # يسمح باختبارات Django (Client) دون التأثير على التشغيل الفعلي
     ALLOWED_HOSTS.append("testserver")
 
-# ################################################################
-# الإعدادات التالية لا تؤثر على التشغيل المحلي (127.0.0.1 / localhost).
-# الغرض منها السماح بفتح النظام من خلال رابط المعاينة (بروكسي) عند
-# تشغيله على شبكة أو استضافة، مع الحفاظ على الحماية من CSRF.
-# ################################################################
 
-# أسماء النطاقات التي يسمح بها (تمنع خطأ 400 DisallowedHost)
-_EXTRA_HOST = os.environ.get("EREA_EXTRA_HOST", "").strip()
+_EXTRA_HOST = os.environ.get(
+    "EREA_EXTRA_HOST",
+    ""
+).strip()
+
 if _EXTRA_HOST:
     ALLOWED_HOSTS.append(_EXTRA_HOST)
 
-# السماح بكل النطاقات الفرعية للمعاينة (مثل https://xxxx.e2b.app)
+
 ALLOWED_HOSTS += [
     ".e2b.app",
     ".e2b.local",
@@ -134,19 +99,15 @@ ALLOWED_HOSTS += [
 # ============================================================
 
 INSTALLED_APPS = [
-
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "import_export",  # مهم جداً
-
-
+    "import_export",
     "masha",
     "accounts",
-
 ]
 
 
@@ -155,24 +116,14 @@ INSTALLED_APPS = [
 # ============================================================
 
 MIDDLEWARE = [
-
     "django.middleware.security.SecurityMiddleware",
-
-    # يسمح بعرض النظام داخل إطار المعاينة فقط (لا يؤثر محلياً)
     "erea.middleware.PreviewEmbedMiddleware",
-
     "django.contrib.sessions.middleware.SessionMiddleware",
-
     "django.middleware.common.CommonMiddleware",
-
     "django.middleware.csrf.CsrfViewMiddleware",
-
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-
     "django.contrib.messages.middleware.MessageMiddleware",
-
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-
 ]
 
 
@@ -188,36 +139,21 @@ ROOT_URLCONF = "erea.urls"
 # ============================================================
 
 TEMPLATES = [
-
     {
-        "BACKEND":
-            "django.template.backends.django.DjangoTemplates",
-
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [
             BASE_DIR / "templates",
         ],
-
         "APP_DIRS": True,
-
         "OPTIONS": {
-
             "context_processors": [
-
                 "django.template.context_processors.request",
-
                 "django.contrib.auth.context_processors.auth",
-
                 "django.contrib.messages.context_processors.messages",
-
-                # مديرية المستخدم الحالي (تظهر في القوالب)
                 "accounts.context_processors.user_mahfth",
-
             ],
-
         },
-
     },
-
 ]
 
 
@@ -229,28 +165,184 @@ WSGI_APPLICATION = "erea.wsgi.application"
 
 
 # ============================================================
-# DATABASE
-#
-# قاعدة البيانات الخارجية بجانب EXE
+# APP DATA DIRECTORY
+# EXE: LOCALAPPDATA\Erea\data
+# DEVELOPMENT: PROJECT DIRECTORY
 # ============================================================
 
-DATABASE_PATH = (
-    APP_DIR / "db.sqlite3"
+if IS_FROZEN:
+    APP_DATA_DIR = (
+        Path(
+            os.environ.get(
+                "LOCALAPPDATA",
+                str(Path.home() / "AppData" / "Local")
+            )
+        )
+        / "Erea"
+        / "data"
+    )
+else:
+    APP_DATA_DIR = APP_DIR
+
+
+APP_DATA_DIR.mkdir(
+    parents=True,
+    exist_ok=True
 )
 
 
+# ============================================================
+# DATABASE PATH
+# ============================================================
+
+DATABASE_PATH = Path(
+    os.environ.get(
+        "EREA_DATABASE_PATH",
+        str(APP_DATA_DIR / "db.sqlite3")
+    )
+)
+
+DATABASE_PATH.parent.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+
+# ============================================================
+# DIRECTORIES
+# ============================================================
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = APP_DIR / "media"
+
+STATIC_URL = "/static/"
+
+STATIC_SOURCE_DIR = BUNDLE_DIR / "static_source"
+
+STATIC_ROOT = APP_DIR / "static"
+
+STATICFILES_DIRS = []
+
+if STATIC_SOURCE_DIR.is_dir():
+    STATICFILES_DIRS.append(STATIC_SOURCE_DIR)
+
+
+# ============================================================
+# BACKUP / SESSION / LOGS
+# ============================================================
+
+if IS_FROZEN:
+    BACKUP_DIR = APP_DATA_DIR / "backup"
+else:
+    BACKUP_DIR = APP_DIR / "backup"
+
+
+SESSION_DIR = APP_DIR / "session"
+
+LOG_DIR = APP_DIR / "logs"
+
+LOG_FILE = LOG_DIR / "erea.log"
+
+FONTS_DIR = BUNDLE_DIR / "fonts"
+
+
+# ============================================================
+# HIDE WINDOWS PATH
+# ============================================================
+
+def hide_windows_path(path):
+    """
+    إخفاء مجلد أو ملف في Windows.
+    لا يغير خصائص الملفات الأخرى.
+    """
+
+    if not IS_FROZEN or os.name != "nt":
+        return False
+
+    try:
+        path = Path(path)
+
+        if not path.exists():
+            return False
+
+        FILE_ATTRIBUTE_HIDDEN = 0x02
+
+        attributes = ctypes.windll.kernel32.GetFileAttributesW(
+            str(path)
+        )
+
+        if attributes == -1:
+            return False
+
+        result = ctypes.windll.kernel32.SetFileAttributesW(
+            str(path),
+            attributes | FILE_ATTRIBUTE_HIDDEN
+        )
+
+        return bool(result)
+
+    except Exception:
+        return False
+
+
+# ============================================================
+# CREATE DIRECTORIES
+# ============================================================
+
+for directory in [
+    APP_DIR,
+    APP_DATA_DIR,
+    MEDIA_ROOT,
+    BACKUP_DIR,
+    SESSION_DIR,
+    LOG_DIR,
+    STATIC_ROOT,
+]:
+
+    try:
+        directory.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+    except Exception:
+        pass
+
+
+# ============================================================
+# HIDE DATABASE / BACKUP / LOGS
+# ============================================================
+
+if IS_FROZEN:
+
+    # مجلد Erea داخل LocalAppData
+    hide_windows_path(APP_DATA_DIR.parent)
+
+    # مجلد البيانات
+    hide_windows_path(APP_DATA_DIR)
+
+    # مجلد النسخ الاحتياطية
+    hide_windows_path(BACKUP_DIR)
+
+    # مجلد السجلات
+    hide_windows_path(LOG_DIR)
+
+    # ملف قاعدة البيانات
+    hide_windows_path(DATABASE_PATH)
+
+    # ملف سجل Django
+    hide_windows_path(LOG_FILE)
+
+
+# ============================================================
+# DATABASE CONFIGURATION
+# ============================================================
+
 DATABASES = {
-
     "default": {
-
-        "ENGINE":
-            "django.db.backends.sqlite3",
-
-        "NAME":
-            str(DATABASE_PATH),
-
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": str(DATABASE_PATH),
     }
-
 }
 
 
@@ -275,127 +367,12 @@ USE_TZ = True
 
 
 # ============================================================
-# STATIC
-# ============================================================
-
-STATIC_URL = "/static/"
-
-
-# ============================================================
-# static_source
-#
-# ملفات static الأصلية داخل PyInstaller
-# ============================================================
-
-STATIC_SOURCE_DIR = (
-    BUNDLE_DIR / "static_source"
-)
-
-
-# ============================================================
-# static
-#
-# مجلد خارجي قابل للكتابة بجانب EXE
-# ============================================================
-
-STATIC_ROOT = (
-    APP_DIR / "static"
-)
-
-
-# ============================================================
-# مهم جدًا:
-#
-# لا نضع STATIC_ROOT داخل STATICFILES_DIRS
-# ============================================================
-
-STATICFILES_DIRS = []
-
-
-if STATIC_SOURCE_DIR.is_dir():
-
-    STATICFILES_DIRS.append(
-        STATIC_SOURCE_DIR
-    )
-
-
-# ============================================================
-# MEDIA
-#
-# الصور التي يرفعها المستخدم تحفظ بجانب EXE
-# ============================================================
-
-MEDIA_URL = "/media/"
-
-
-MEDIA_ROOT = (
-    APP_DIR / "media"
-)
-
-
-# ============================================================
-# DIRECTORIES
-# ============================================================
-
-BACKUP_DIR = (
-    APP_DIR / "backup"
-)
-
-SESSION_DIR = (
-    APP_DIR / "session"
-)
-
-LOG_DIR = (
-    APP_DIR / "logs"
-)
-
-FONTS_DIR = (
-    BUNDLE_DIR / "fonts"
-)
-
-
-# ============================================================
-# إنشاء المجلدات
-# ============================================================
-
-for directory in [
-
-    APP_DIR,
-
-    MEDIA_ROOT,
-
-    BACKUP_DIR,
-
-    SESSION_DIR,
-
-    LOG_DIR,
-
-    STATIC_ROOT,
-
-]:
-
-    try:
-
-        directory.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
-    except Exception:
-        pass
-
-
-# ============================================================
 # SESSIONS
 # ============================================================
 
-SESSION_ENGINE = (
-    "django.contrib.sessions.backends.file"
-)
+SESSION_ENGINE = "django.contrib.sessions.backends.file"
 
-SESSION_FILE_PATH = str(
-    SESSION_DIR
-)
+SESSION_FILE_PATH = str(SESSION_DIR)
 
 
 # ============================================================
@@ -411,9 +388,7 @@ STATICFILES_STORAGE = (
 # DEFAULT AUTO FIELD
 # ============================================================
 
-DEFAULT_AUTO_FIELD = (
-    "django.db.models.BigAutoField"
-)
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
 # ============================================================
@@ -421,7 +396,6 @@ DEFAULT_AUTO_FIELD = (
 # ============================================================
 
 WKHTMLTOPDF_CANDIDATES = [
-
     BUNDLE_DIR
     / "wkhtmltopdf"
     / "bin"
@@ -437,10 +411,7 @@ WKHTMLTOPDF_CANDIDATES = [
     / "bin"
     / "wkhtmltopdf.exe",
 
-    Path(
-        r"C:\wkhtmltopdf\bin\wkhtmltopdf.exe"
-    ),
-
+    Path(r"C:\wkhtmltopdf\bin\wkhtmltopdf.exe"),
 ]
 
 
@@ -448,97 +419,52 @@ WKHTMLTOPDF_CANDIDATES = [
 # LOGGING
 # ============================================================
 
-LOG_FILE = (
-    LOG_DIR / "erea.log"
-)
-
-
 LOGGING = {
-
     "version": 1,
 
     "disable_existing_loggers": False,
 
     "formatters": {
-
         "verbose": {
-
-            "format":
+            "format": (
                 "[{asctime}] "
                 "{levelname} "
                 "{name}: "
-                "{message}",
-
+                "{message}"
+            ),
             "style": "{",
-
         },
-
     },
 
     "handlers": {
-
         "file": {
-
             "level": "INFO",
-
-            "class":
-                "logging.FileHandler",
-
-            "filename":
-                str(LOG_FILE),
-
-            "encoding":
-                "utf-8",
-
-            "formatter":
-                "verbose",
-
+            "class": "logging.FileHandler",
+            "filename": str(LOG_FILE),
+            "encoding": "utf-8",
+            "formatter": "verbose",
         },
 
         "console": {
-
             "level": "INFO",
-
-            "class":
-                "logging.StreamHandler",
-
-            "formatter":
-                "verbose",
-
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
         },
-
     },
 
     "loggers": {
-
         "django": {
-
-            "handlers": [
-                "file",
-                "console",
-            ],
-
+            "handlers": ["file", "console"],
             "level": "INFO",
-
             "propagate": False,
-
         },
 
         "erea": {
-
-            "handlers": [
-                "file",
-                "console",
-            ],
-
+            "handlers": ["file", "console"],
             "level": "INFO",
-
             "propagate": False,
-
         },
-
     },
-
 }
 
 
@@ -553,26 +479,34 @@ CSRF_TRUSTED_ORIGINS = [
 
 
 def _add_csrf_tls_origins(hosts):
-    """إضافة نسخة https من كل نطاق معروف حتى تعمل المعاينة عن بُعد."""
+    """
+    إضافة نسخ HTTP وHTTPS من نطاقات المعاينة.
+    """
+
     for host in hosts:
+
         host = (host or "").strip().lstrip(".")
-        if not host or host in ("127.0.0.1", "localhost"):
+
+        if not host or host in (
+            "127.0.0.1",
+            "localhost"
+        ):
             continue
+
         for scheme in ("http", "https"):
+
             origin = f"{scheme}://{host}"
+
             if origin not in CSRF_TRUSTED_ORIGINS:
                 CSRF_TRUSTED_ORIGINS.append(origin)
 
 
-# نطاق المعاينة يُمرَّر عبر متغير البيئة عند التشغيل
-_add_csrf_tls_origins(
-    [
-        os.environ.get("EREA_EXTRA_HOST", ""),
-        os.environ.get("EREA_PREVIEW_HOST", ""),
-    ]
-)
+_add_csrf_tls_origins([
+    os.environ.get("EREA_EXTRA_HOST", ""),
+    os.environ.get("EREA_PREVIEW_HOST", ""),
+])
 
-# السماح بكل نطاقات المعاينة عبر النطاق الأعلى
+
 CSRF_TRUSTED_ORIGINS += [
     "https://e2b.app",
     "https://e2b.dev",
