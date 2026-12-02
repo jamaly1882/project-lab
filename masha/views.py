@@ -3685,7 +3685,7 @@ def form_add_masah(request):
                 year=year,
                 sent_att=date_str,
                 streat_name=streat_name,
-                streat_name_gr=streat_name_gr
+                streat_name_gr=streat_name_gr,
                 name_wk=name,
                 card_id_wk=card_id,
                 hidden_ansh_hdm=hid_ansh_hdm,
