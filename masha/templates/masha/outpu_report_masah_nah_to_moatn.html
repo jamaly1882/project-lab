@@ -113,6 +113,15 @@ th {
     border-top: none;
 }
 
+/* خط أبيض صغير بين عناوين الجداول */
+.table-head td {
+    border-left: 2px solid #ffffff;
+}
+
+.table-head td:last-child {
+    border-left: 1px solid #000661;
+}
+
 .location-image {
     width: 100%;
     height: 200px;
@@ -273,10 +282,10 @@ th {
 
     <tr>
         <td class="label-cell">المنطقة</td>
-        <td class="value-cell">{{ xx.streat_name_gr|default:xx.asher|default:"-" }}</td>
-
-        <td class="label-cell">القطاع</td>
         <td class="value-cell">{{ xx.streat_name|default:"-" }}</td>
+
+        <td class="label-cell">الحي</td>
+        <td class="value-cell">{{ xx.streat_name_gr|default:"-" }}</td>
 
         <td class="label-cell">وحدة الجوار</td>
         <td class="value-cell">{{ xx.unit.name|default:"-" }}</td>
@@ -323,7 +332,7 @@ th {
         <col style="width:11%;">
     </colgroup>
 
-    <tr>
+    <tr class="table-head">
         <td class="label-cell">الاتجاهات</td>
         <td class="label-cell">الحدود</td>
         <td class="label-cell">
@@ -436,7 +445,7 @@ th {
         <col style="width:10%;">
     </colgroup>
 
-    <tr>
+    <tr class="table-head">
         <td class="label-cell">الإحداثيات</td>
         <td class="label-cell">الشرقيات</td>
         <td class="label-cell">الرمز</td>
