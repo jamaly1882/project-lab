@@ -1,1243 +1,404 @@
 <!DOCTYPE html>
-<html lang="ar">
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>عنوان الصفحة</title>
+    <title>تقرير مساحي فني</title>
 
 <style>
 
 /* =========================================================
-   الإعدادات العامة
+   إعدادات التقرير المطبوع
 ========================================================= */
 
-body {
-    font-size: 12px;
-    padding: 20px;
-    font-family:
-        'NotoKufiArabic',
-        Arial,
-        sans-serif;
+@page {
+    size: A4;
+    margin: 8mm;
 }
 
-
-/* =========================================================
-   الخط لجميع الجداول
-========================================================= */
+body {
+    margin: 0;
+    padding: 0;
+    color: #000000;
+    font-family: 'NotoKufiArabic', Arial, sans-serif;
+    font-size: 11px;
+    direction: rtl;
+}
 
 table {
     width: 100%;
+    margin: 0;
     border-collapse: collapse;
-    margin-top: 20px;
-
+    table-layout: fixed;
 }
 
-
-/* =========================================================
-   رأس التقرير
-========================================================= */
-
-.header_report {
-    padding-top: 30px;
-    padding-right: 40px;
-    padding-left: 40px;
-
-    text-align: center;
-
-    background: #fff;
-    color: black;
-
-    font-size: 24px;
-    font-weight: bold;
-
-    border-top: 4px solid #000;
-    border-bottom: 3px solid #000;
-
-    width: 99%;
-
-    border-radius: 10px;
-}
-
-
-/* =========================================================
-   المحاذاة
-========================================================= */
-
-#report_left,
-#company__name_en,
-#name_en_branch,
-#address_en,
-#phone_en {
-    text-align: right;
-}
-
-
-/* =========================================================
-   Card
-========================================================= */
-
-.card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-
-    min-width: 0;
-
-    word-wrap: break-word;
-
-    background-color: #fff;
-    background-clip: border-box;
-
-    border: 1px solid rgba(26, 54, 126, 0.125);
-
-    border-radius: 10px;
-}
-
-
-/* =========================================================
-   خلايا الجداول
-========================================================= */
-
-th,
-td {
-    padding: 5px;
-    border: 1px solid #ccc;
-    text-align: right;
-}
-
-
-/* =========================================================
-   رؤوس الخلايا
-========================================================= */
-
+td,
 th {
-    background-color: #eee;
+    padding: 4px;
+    border: 1px solid #000661;
+    text-align: center;
+    vertical-align: middle;
+    font-size: 11px;
+}
+
+.report-header {
+    border: 2px solid #000661;
+}
+
+.report-header td {
+    border: none;
+    vertical-align: middle;
+}
+
+.ministry {
+    text-align: right;
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1.8;
+}
+
+.logo {
+    text-align: center;
+}
+
+.logo img {
+    max-width: 90%;
+    max-height: 75px;
+}
+
+.report-meta {
+    width: 100%;
+}
+
+.report-meta td {
+    padding: 3px 5px;
+    border: none;
+    background: #e6e6e6;
+    text-align: right;
+    font-size: 10px;
+}
+
+.report-title {
+    margin: 7px 0;
+    text-align: center;
+    font-size: 21px;
+    font-weight: bold;
+}
+
+.section-title {
+    padding: 5px 8px;
+    background: #000661;
+    color: #ffffff;
+    text-align: right;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.label-cell {
+    background: #000661;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+.value-cell {
+    background: #ffffff;
+    color: #000000;
+}
+
+.location-image {
+    width: 100%;
+    height: 200px;
+    padding: 6px;
+    text-align: center;
+}
+
+.location-image img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 96%;
+    max-height: 190px;
+    margin: 0 auto;
+}
+
+.no-image {
+    height: 100px;
+    line-height: 100px;
+    text-align: center;
+    font-size: 13px;
+}
+
+.report-footer {
+    padding-top: 5px;
+    text-align: center;
+    font-size: 13px;
     font-weight: bold;
 }
 
 </style>
 </head>
 
-
 <body>
-
-<br>
-<br>
-
-
-<!-- ===================================================== -->
-<!-- الجدول الأول -->
-<!-- ===================================================== -->
-
-<table border="1" align="center">
-
 
 <!-- ===================================================== -->
 <!-- رأس التقرير -->
 <!-- ===================================================== -->
 
-<tr>
+<table class="report-header" dir="rtl">
+    <tr>
+        <td style="width:36%;">
+            <div class="ministry">
+                الجمهورية اليمنية
+                <br>
+                وزارة النقل والأشغال العامة
+                <br>
+                مكتب محافظة صنعاء
+            </div>
+        </td>
 
-    <td colspan="2" align="center">
+        <td style="width:32%;">
+            <div class="logo">
+                {% if image_base64 %}
+                    <img src="{{ image_base64 }}" alt="شعار">
+                {% endif %}
+            </div>
+        </td>
 
-        <font size="+1">
-            رقم التقرير : {{masah.id}}
-        </font>
-
-        <br>
-
-        <font size="+1">
-            التاريخ: {{masah.ajaml}}
-        </font>
-
-    </td>
-
-
-    <td colspan="3" align="center">
-
-        <h1 align="center">
-
-            <img
-                src="{{ image_base64 }}"
-                alt="شعار"
-                style="width: 40%; height: auto;"
-            >
-
-        </h1>
-
-    </td>
-
-
-    <td colspan="4" align="right">
-
-        <font size="+1">
-            الجمهورية اليمنية
-        </font>
-
-        <br>
-
-        <font size="+1">
-            وزارة النقل والاشغال العامة
-        </font>
-
-        <br>
-
-        <font size="+1">
-            مكتب محافظة صنعاء
-        </font>
-
-    </td>
-
-</tr>
+        <td style="width:32%;">
+            <table class="report-meta" dir="rtl">
+                <tr>
+                    <td>فرع مديرية: {{ xx.mahfth.name|default:"-" }}</td>
+                </tr>
+                <tr>
+                    <td>رقم التقرير: {{ masah.id }}</td>
+                </tr>
+                <tr>
+                    <td>التاريخ: {{ masah.ajaml|default:"-" }}</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
 
 
 <!-- ===================================================== -->
 <!-- عنوان التقرير -->
 <!-- ===================================================== -->
 
-<tr>
-
-    <td
-        colspan="9"
-        style="
-            background-color:#424575;
-            text-align:left;
-            padding-left:230px;
-        "
-    >
-
-        <font
-            size="+3"
-            color="#FFFFFF"
-        >
-            تقرير مساحي
-        </font>
-
-    </td>
-
-</tr>
+<div class="report-title">
+    تقرير مساحي فني
+</div>
 
 
 <!-- ===================================================== -->
-<!-- بيانات مقدم الطلب -->
+<!-- بيانات الطلب والمالك والموقع والوثيقة -->
 <!-- ===================================================== -->
 
-<tr>
+<table dir="rtl">
+    <colgroup>
+        <col style="width:18%;">
+        <col style="width:28%;">
+        <col style="width:14%;">
+        <col style="width:13%;">
+        <col style="width:14%;">
+        <col style="width:13%;">
+    </colgroup>
 
-    <td colspan="1" align="right">
+    <tr>
+        <td class="label-cell">اسم مقدم الطلب</td>
+        <td class="value-cell">{{ xx.name_wk|default:"-" }}</td>
 
-        <font size="+1">
-            {{masah.form.card_id_wk}}
-        </font>
+        <td class="label-cell">رقم الهوية</td>
+        <td class="value-cell">{{ xx.card_id_wk|default:"-" }}</td>
 
-    </td>
+        <td class="label-cell">نوع الهوية</td>
+        <td class="value-cell">{{ xx.saft_sahb_talab|default:"-" }}</td>
+    </tr>
 
+    <tr>
+        <td class="label-cell">اسم المالك</td>
+        <td class="value-cell">{{ xx.name|default:"-" }}</td>
 
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
+        <td class="label-cell">رقم الهوية</td>
+        <td class="value-cell">{{ xx.card_id|default:"-" }}</td>
 
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            رقم الهوية
-        </font>
+        <td class="label-cell">نوع الهوية</td>
+        <td class="value-cell">{{ xx.saft_sahb_talab|default:"-" }}</td>
+    </tr>
 
-    </td>
+    <tr>
+        <td class="label-cell">المنطقة</td>
+        <td class="value-cell">{{ xx.streat_name_gr|default:xx.asher|default:"-" }}</td>
 
+        <td class="label-cell">القطاع</td>
+        <td class="value-cell">{{ xx.streat_name|default:"-" }}</td>
 
-    <td colspan="1" align="right">
+        <td class="label-cell">وحدة الجوار</td>
+        <td class="value-cell">{{ xx.unit.name|default:"-" }}</td>
+    </tr>
 
-        <font size="+1">
-            {{masah.form.phone}}
-        </font>
+    <tr>
+        <td class="label-cell">نوع وثيقة الملكية</td>
+        <td class="value-cell">{{ xx.typ.name|default:"-" }}</td>
 
-    </td>
+        <td class="label-cell">رقم الوثيقة</td>
+        <td class="value-cell">{{ xx.document_number|default:"-" }}</td>
 
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            color="#FFFFFF"
-            size="+2"
-        >
-            رقم الهاتف
-        </font>
-
-    </td>
-
-
-    <td colspan="4" align="right">
-
-        <font size="+1">
-            {{masah.form.name_wk}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            color="#FFFFFF"
-            size="+2"
-        >
-            اسم مقدم الطلب
-        </font>
-
-    </td>
-
-</tr>
+        <td class="label-cell">تاريخ الوثيقة</td>
+        <td class="value-cell">
+            {% if xx.year %}
+                {{ xx.year }}
+            {% elif xx.day %}
+                {{ xx.day }}
+            {% else %}
+                -
+            {% endif %}
+        </td>
+    </tr>
+</table>
 
 
 <!-- ===================================================== -->
-<!-- بيانات المالك -->
+<!-- البيانات الفنية للأرض -->
 <!-- ===================================================== -->
 
-<tr>
-
-    <td colspan="1" align="right">
-
-        <font size="+1">
-            {{masah.form.card_id_wk}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            color="#FFFFFF"
-            size="+2"
-        >
-            رقم الهوية
-        </font>
-
-    </td>
-
-
-    <td colspan="1" align="right">
-
-        <font size="+1">
-            {{masah.form.phone}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            color="#FFFFFF"
-            size="+2"
-        >
-            رقم الهاتف
-        </font>
-
-    </td>
-
-
-    <td colspan="4" align="right">
-
-        <font size="+1">
-            {{masah.form.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        style="background-color:#424575;"
-        colspan="1"
-        align="right"
-    >
-
-        <font
-            color="#FFFFFF"
-            size="+2"
-        >
-            اسم المالك
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- بيانات الموقع -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="1" align="right">
-
-        <font size="+1">
-            {{masah.form.unit.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            رقم وحدة الجوار
-        </font>
-
-    </td>
-
-
-    <td colspan="1" align="right">
-
-        <font size="+1">
-            {{masah.form.streat_name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            اسم الحي
-        </font>
-
-    </td>
-
-
-    <td colspan="4" align="right">
-
-        <font size="+1">
-            {{masah.form.mahfth.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            المديرية
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- عنوان الأبعاد والحدود -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td
-        colspan="9"
-        style="
-            background-color:#424575;
-            text-align:left;
-            padding-left:230px;
-        "
-    >
-
-        <font
-            size="+3"
-            color="#FFFFFF"
-        >
-            الابعاد والحدود حسب الاسقاط
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- عناوين الأعمدة -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td
-        colspan="1"
-        align="center"
-        style="background-color:#424575;"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            رقم الشارع
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        align="center"
-        style="background-color:#424575;"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            نوع الشارع
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="1"
-        align="center"
-        style="background-color:#424575;"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            عرض الشارع
-        </font>
-
-    </td>
-
-
-    <td
-        style="background-color:#424575;"
-        align="center"
-        colspan="2"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            الابعاد حسب الاسقاط
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="center"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            الحدود
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="center"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            الاتجاهات
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- بيانات الأبعاد -->
-<!-- ===================================================== -->
-
-{% for i in f %}
-
-<tr>
-
-    <td colspan="1" align="center">
-
-        <font size="+1">
-            {{i.number_strate}}
-        </font>
-
-    </td>
-
-
-    <td colspan="1" align="center">
-
-        <font size="+1">
-            {{i.type_street}}
-        </font>
-
-    </td>
-
-
-    <td colspan="1" align="center">
-
-        <font size="+1">
-
+<div class="section-title">
+    البيانات الفنية للأرض
+</div>
+
+<table dir="rtl">
+    <colgroup>
+        <col style="width:15%;">
+        <col style="width:21%;">
+        <col style="width:33%;">
+        <col style="width:10%;">
+        <col style="width:10%;">
+        <col style="width:11%;">
+    </colgroup>
+
+    <tr>
+        <td class="label-cell">الاتجاهات</td>
+        <td class="label-cell">الحدود</td>
+        <td class="label-cell">
+            الأبعاد
+            <br>
+            حسب الإسقاط
+        </td>
+        <td class="label-cell">عرض الشارع</td>
+        <td class="label-cell">رقم الشارع</td>
+        <td class="label-cell">نوع الشارع</td>
+    </tr>
+
+    {% for i in f %}
+    <tr>
+        <td>{{ i.sh|default:"-" }}</td>
+        <td>{{ i.shar_atjah|default:"-" }}</td>
+        <td>{{ i.quantity|default:"-" }}</td>
+        <td>
             {% if i.width_street is not None %}
                 {{ i.width_street }}
+            {% else %}
+                -
             {% endif %}
-
-        </font>
-
-    </td>
-
-
-    <td colspan="2" align="center">
-
-        <font size="+1">
-            {{i.quantity}}
-        </font>
-
-    </td>
-
-
-    <td colspan="2" align="center">
-
-        <font size="+1">
-            {{i.shar_atjah}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        align="center"
-        style="background-color:#424575;"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            {{i.sh}}
-        </font>
-
-    </td>
-
-</tr>
-
-{% endfor %}
-
-
-<!-- ===================================================== -->
-<!-- المساحات -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.erea_asqt}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            المساحة بحسب الاسقاط
-        </font>
-
-    </td>
-
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.erea_baser}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="3"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            المساحة بحسب وثيقة الملكية
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- طبيعة الأرض ونوع البلك -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.type_natural.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            طبيعة الارض
-        </font>
-
-    </td>
-
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.type_block.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="4"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            نوع البلك | المخطط
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- أبراج الضغط العالي والسيول -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.type_kah.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            موقع الارض من خطوط ابراج الضغط العالي
-        </font>
-
-    </td>
-
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.type_seol.name}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="4"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            موقع الارض من مجاري السيول
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- الكثافة ومنسوب الشارع -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="2" align="right">
-
-        <font size="+1">
-            {{masah.form.width_street_big}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            الكثافة حسب عرض الشارع
-        </font>
-
-    </td>
-
-
-    <td colspan="3" align="right">
-
-        <font size="+1">
-            {{masah.mnsobe}}
-        </font>
-
-    </td>
-
-
-    <td
-        colspan="2"
-        style="background-color:#424575;"
-        align="right"
-    >
-
-        <font
-            size="+2"
-            color="#FFFFFF"
-        >
-            منسوب الشارع
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- تذييل الصفحة الأولى -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="10" align="center">
-
-        <font size="+2">
-            <center>
-                صادر من قسم المساحة
-            </center>
-        </font>
-
-    </td>
-
-</tr>
-
-
+        </td>
+        <td>{{ i.number_strate|default:"-" }}</td>
+        <td>{{ i.type_street|default:"-" }}</td>
+    </tr>
+    {% empty %}
+    <tr>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    {% endfor %}
+
+    <tr>
+        <td class="label-cell" colspan="1">المساحة بحسب الإسقاط</td>
+        <td class="value-cell">{{ xx.erea_asqt|default:"-" }}</td>
+
+        <td class="label-cell" colspan="2">المساحة بحسب وثيقة الملكية</td>
+        <td class="value-cell" colspan="2">{{ xx.erea_baser|default:"-" }}</td>
+    </tr>
 </table>
 
 
 <!-- ===================================================== -->
-<!-- بداية الصفحة الثانية -->
+<!-- إسقاط الموقع بحسب المخطط العام -->
 <!-- ===================================================== -->
 
-<div style="page-break-before: always;"></div>
-
-
-<table
-    border="1"
-    align="center"
-    dir="rtl"
-    style="
-        width:100%;
-        border-collapse:collapse;
-        table-layout:fixed;
-    "
->
-
-
-<!-- ===================================================== -->
-<!-- اسقاط الموقع -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td
-        colspan="10"
-        align="right"
-        style="
-            background-color:#424575;
-        "
-    >
-
-        <font
-            size="+3"
-            color="#FFFFFF"
-        >
-            اسقاط الموقع
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- صورة الاسقاط -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td
-        colspan="10"
-        style="
-            padding: 10px;
-            text-align: center;
-            vertical-align: middle;
-        "
-    >
-
-        {% if location_image_base64 %}
-
-            <img
-                src="{{ location_image_base64 }}"
-                alt="إسقاط الموقع"
-                style="
-                    display: block;
-                    margin: 0 auto;
-                    width: auto;
-                    height: auto;
-                    max-width: 95%;
-                    max-height: 500px;
-                "
-            >
-
-        {% else %}
-
-            <div
-                style="
-                    width: 100%;
-                    height: 180px;
-                    display: table-cell;
-                    text-align: center;
-                    vertical-align: middle;
-                    font-size: 14px;
-                "
-            >
-                لا توجد صورة لإسقاط الموقع
-            </div>
-
-        {% endif %}
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- احداثيات خط التنظيم -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td
-        colspan="10"
-        align="right"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-        "
-    >
-
-        <font
-            size="+3"
-            color="#FFFFFF"
-        >
-            احداثيات محضر خط التنظيم
-        </font>
-
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- عناوين الاحداثيات -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td
-        colspan="2"
-        align="center"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-            font-size:18px;
-        "
-    >
-        الإحداثيات
-    </td>
-
-
-    <td
-        colspan="3"
-        align="center"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-            font-size:18px;
-        "
-    >
-        الشرقيات
-    </td>
-
-
-    <td
-        colspan="1"
-        align="center"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-            font-size:18px;
-        "
-    >
-        الرمز
-    </td>
-
-
-    <td
-        colspan="3"
-        align="center"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-            font-size:18px;
-        "
-    >
-        الشماليات
-    </td>
-
-
-    <td
-        colspan="1"
-        align="center"
-        style="
-            background-color:#424575;
-            color:#FFFFFF;
-            font-size:18px;
-        "
-    >
-        الرمز
-    </td>
-
-</tr>
-
-
-<!-- ===================================================== -->
-<!-- الاحداثيات -->
-<!-- ===================================================== -->
-
-{% for location in locations %}
-
-<tr>
-
-    <td colspan="2" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-
-    <td colspan="3" align="center">
-
-        <font size="+1">
-            {{ location.easting|default:"-" }}
-        </font>
-
-    </td>
-
-
-    <td colspan="1" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-
-    <td colspan="3" align="center">
-
-        <font size="+1">
-            {{ location.northing|default:"-" }}
-        </font>
-
-    </td>
-
-
-    <td colspan="1" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-</tr>
-
-{% empty %}
-
-<tr>
-
-    <td colspan="2" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-
-    <td colspan="3" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-
-    <td colspan="1" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-
-    <td colspan="3" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-
-    <td colspan="1" align="center">
-
-        <font size="+1">-</font>
-
-    </td>
-
-</tr>
-
-{% endfor %}
-
-
-<!-- ===================================================== -->
-<!-- تذييل الصفحة الثانية -->
-<!-- ===================================================== -->
-
-<tr>
-
-    <td colspan="10" align="center">
-
-        <font size="+2">
-
-            <center>
-                صادر من قسم المساحة
-            </center>
-
-        </font>
-
-    </td>
-
-</tr>
-
-
+<div class="section-title">
+    إسقاط الموقع بحسب المخطط العام
+</div>
+
+<table>
+    <tr>
+        <td class="location-image">
+            {% if location_image_base64 %}
+                <img src="{{ location_image_base64 }}" alt="إسقاط الموقع">
+            {% else %}
+                <div class="no-image">
+                    لا توجد صورة لإسقاط الموقع
+                </div>
+            {% endif %}
+        </td>
+    </tr>
 </table>
+
+
+<!-- ===================================================== -->
+<!-- إحداثيات محضر خط التنظيم -->
+<!-- ===================================================== -->
+
+<div class="section-title">
+    احداثيات محضر خط التنظيم
+</div>
+
+<table dir="rtl">
+    <colgroup>
+        <col style="width:20%;">
+        <col style="width:30%;">
+        <col style="width:10%;">
+        <col style="width:30%;">
+        <col style="width:10%;">
+    </colgroup>
+
+    <tr>
+        <td class="label-cell">الإحداثيات</td>
+        <td class="label-cell">الشرقيات</td>
+        <td class="label-cell">الرمز</td>
+        <td class="label-cell">الشماليات</td>
+        <td class="label-cell">الرمز</td>
+    </tr>
+
+    {% for location in locations %}
+    <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ location.easting|default:"-" }}</td>
+        <td>-</td>
+        <td>{{ location.northing|default:"-" }}</td>
+        <td>-</td>
+    </tr>
+    {% empty %}
+    <tr>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    {% endfor %}
+</table>
+
+
+<!-- ===================================================== -->
+<!-- تذييل التقرير -->
+<!-- ===================================================== -->
+
+<div class="report-footer">
+    صادر من قسم المساحة
+</div>
 
 </body>
 </html>
