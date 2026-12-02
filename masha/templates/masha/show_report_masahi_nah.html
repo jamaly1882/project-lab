@@ -434,10 +434,36 @@ function checkCoord(val, selector, message) {
         // ✅ الإحداثيات إذا كان النظام "احدثيات"
       // ✅ الإحداثيات إذا كان النظام "احدثيات"
 if ($('#location_arth').val() === "إحداثيات") {
-    if (!checkCoord($('#point_1').val(), '#point_1', 'يرجى إدخال إحداثيات الشمال')) return;
-    if (!checkCoord($('#point_2').val(), '#point_2', 'يرجى إدخال إحداثيات الشرق')) return;
-}
 
+    let north = $('#point_1').val().trim();
+    let east = $('#point_2').val().trim();
+
+    // التحقق من الشمال
+    if (north === "") {
+        alert('يرجى إدخال إحداثيات الشمال');
+        $('#point_1').focus();
+        return;
+    }
+
+    if (!/^\d{7}$/.test(north)) {
+        alert('إحداثيات الشمال يجب أن تتكون من 7 أرقام بالضبط');
+        $('#point_1').focus();
+        return;
+    }
+
+    // التحقق من الشرق
+    if (east === "") {
+        alert('يرجى إدخال إحداثيات الشرق');
+        $('#point_2').focus();
+        return;
+    }
+
+    if (!/^\d{6}$/.test(east)) {
+        alert('إحداثيات الشرق يجب أن تتكون من 6 أرقام بالضبط');
+        $('#point_2').focus();
+        return;
+    }
+}
         // ✅ بيانات البلوك
         if(!check($('#type_block').val(), '#type_block', 'يرجى اختيار نوع البلوك')) return;
         if(!check($('#mnsobe').val(), '#mnsobe', 'يرجى تحديد منسوب الشارع')) return;
