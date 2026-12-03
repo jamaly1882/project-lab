@@ -642,6 +642,7 @@ var xhr = new XMLHttpRequest();
 xhr.open('POST', '/masha/agree_report_masahi_by_manager_mangmant_adarah/' + number);
 
 xhr.onload = function() {
+if (xhr.status >= 200 && xhr.status < 300) {
 Swal.fire({
     icon: 'success',
     title: 'نجاح',
@@ -662,8 +663,24 @@ Swal.fire({
       
     }
 });
+} else {
+Swal.fire({
+    icon: 'error',
+    title: 'خطأ',
+    text: 'تعذر حفظ الموافقة على التقرير، حاول مرة أخرى.',
+    confirmButtonText: 'حسناً'
+});
+}
 
    
+};
+xhr.onerror = function() {
+Swal.fire({
+    icon: 'error',
+    title: 'خطأ',
+    text: 'تعذر الاتصال بالخادم، حاول مرة أخرى.',
+    confirmButtonText: 'حسناً'
+});
 };
 xhr.send(form_data); 
 }

@@ -4848,8 +4848,13 @@ def show_manager_masah_nah(request):
     rafth_ald = filter_reports(
         report_masahi.objects.filter(rafth_adarah_generl=True), request.user
     ).count()
+    # يطابق قائمة «التقارير المقبولة من الادارة»: المقبولة والتي لم تُعتمد
+    # من رئيس القسم بعد (أي ليست جاهزة).
     num_unread_agree_mahfth = filter_reports(
-        report_masahi.objects.filter(agree_adarah_generl_by_manager_mahfth=True), request.user
+        report_masahi.objects.filter(
+            agree_adarah_generl_by_manager_mahfth=True,
+            return_masah_jm=False,
+        ), request.user
     ).count()
     num_unread_rafth_mahfth = filter_reports(
         report_masahi.objects.filter(rafth_adarah_generl_by_manager_mahfth=True), request.user
@@ -4961,7 +4966,10 @@ def show_manager_masah_nah_json(request):
         report_masahi.objects.filter(rafth_adarah_generl=True), user
     ).count()
     num_unread_agree_mahfth = filter_reports(
-        report_masahi.objects.filter(agree_adarah_generl_by_manager_mahfth=True,masahi_convert = False), user
+        report_masahi.objects.filter(
+            agree_adarah_generl_by_manager_mahfth=True,
+            return_masah_jm=False,
+        ), user
     ).count()
     num_unread_rafth_mahfth = filter_reports(
         report_masahi.objects.filter(rafth_adarah_generl_by_manager_mahfth=True), user
@@ -5102,29 +5110,37 @@ def agree_report_masahi_by_manager_mangmant(request, id):
 @csrf_exempt
 @mahfth_screen_required
 def agree_report_masahi_by_manager_mangmant_adarah(request, id):
-    exit_action = request.POST.get('exit')
+    exit_action = (request.POST.get('exit') or '').strip()
     no_salm_5 = request.POST.get('no_salm_5', '')
     text_36 = request.POST.get('text36', '')
+    # الشاشة التي جاء منها الاعتماد: management (مدير الإدارة العامة)
+    # أو head (رئيس قسم المساحة).
+    space = (request.POST.get('space') or '').strip()
 
-    try:
-        report = report_masahi.objects.get(id=id)
-    except report_masahi.DoesNotExist:
-        return HttpResponse("Report not found", status=404)
-
-    form_instance = report.form
+    # لا تُعتمد معاملة تابعة لمديرية أخرى.
+    report = scoped_report_or_404(request, id)
 
     if exit_action == 'منجزة':
         report.agree_adarah_generl_by_manager_mahfth = True
+        report.rafth_adarah_generl_by_manager_mahfth = False
         report.masahi_convert = False
-        report.return_masah_jm = True
+        report.ajaml = text_36
 
-        report.ajaml=text_36
+        # موافقة مدير الإدارة العامة تُبقي المعاملة في قائمة رئيس القسم،
+        # وموافقة رئيس القسم وحدها هي التي تُخرج التقرير إلى «التقارير الجاهزة».
+        head_approval = space == 'head' or (
+            space != 'management' and not is_global_mahfth_manager(request.user)
+        )
+        if head_approval:
+            report.return_masah_jm = True
+            report.rafth_adarah_generl = False
 
-
-    elif exit_action.strip() == 'رفض':
+    elif exit_action == 'رفض':
         report.rafth_adarah_generl_by_manager_mahfth = True
+        report.agree_adarah_generl_by_manager_mahfth = False
         report.masahi_convert = False
-        report.resone_refth_adrah=no_salm_5
+        report.return_masah_jm = False
+        report.resone_refth_adrah = no_salm_5
     else:
         return HttpResponse("Invalid action", status=400)
 

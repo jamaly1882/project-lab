@@ -357,7 +357,7 @@ class DirectorateDataIsolationTests(TestCase):
         visible_report_ids = {report.id for report in response.context["show_manger_form"]}
         self.assertEqual(visible_report_ids, {own_report.id})
 
-    def test_head_transfer_marks_report_moved_and_removes_it_from_queue(self):
+    def test_head_approval_marks_report_ready_and_removes_it_from_queue(self):
         self.user.profile.role = "رئيس قسم مساحة"
         self.user.profile.save()
         report = report_masahi.objects.create(
@@ -367,16 +367,22 @@ class DirectorateDataIsolationTests(TestCase):
 
         response = self.client.post(
             reverse("masha:agree_report_masahi_by_manager_mangmant_adarah", args=[report.id]),
-            {"exit": "منجزة", "text36": "تم الترحيل"},
+            {"exit": "منجزة", "space": "head", "text36": "تم الاعتماد"},
         )
         self.assertEqual(response.status_code, 200)
         report.refresh_from_db()
-        self.assertTrue(report.masahi_convert)
+        # اعتماد رئيس القسم يجعل التقرير جاهزاً ويبقيه خارج قائمة الانتظار.
+        self.assertTrue(report.return_masah_jm)
+        self.assertFalse(report.masahi_convert)
         self.assertTrue(report.agree_adarah_generl_by_manager_mahfth)
 
         queue_response = self.client.get(reverse("masha:show_convert_to_mashi_from_fero_nah"))
         self.assertEqual(queue_response.status_code, 200)
         self.assertNotIn(report.id, {item.id for item in queue_response.context["show_manger_form"]})
+
+        ready_response = self.client.get(reverse("masha:show_report_nah_by_manager"))
+        self.assertEqual(ready_response.status_code, 200)
+        self.assertIn(report.id, {item.id for item in ready_response.context["print_report_x"]})
 
     def test_legacy_scoped_user_can_open_transfer_queue(self):
         self.user.profile.role = ""
