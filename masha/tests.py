@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import Profile
-from .models import Form, Mahfth, report_masahi
+from .models import Form, Mahfth, Shift_form_hadod, report_masahi
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
@@ -276,3 +276,220 @@ class ReportApprovalFlowTests(TestCase):
             reverse("masha:show_report_nah_by_manager")
         ).context["print_report_x"]
         self.assertIn(self.report, ready)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class ShiftBoundaryScreenTests(TestCase):
+    """اختبارات شاشة «الحدود والأطوال بحسب الإسقاط»."""
+
+    def setUp(self):
+        self.mahfth = Mahfth.objects.create(name="مديرية الحدود")
+        self.form = Form.objects.create(
+            name="قطعة حدود",
+            mahfth=self.mahfth,
+            kml_file=SimpleUploadedFile("test.kml", b"<kml/>"),
+        )
+        self.url = reverse(
+            "masha:add_locatios_shift_to_report_masah", args=[self.form.pk]
+        )
+        self.user = self._make_user("engineer1", self.mahfth)
+        self.client.force_login(self.user)
+
+    def _make_user(self, username, mahfth):
+        user = User.objects.create_user(username, password="pass12345")
+        profile, _ = Profile.objects.get_or_create(user=user)
+        profile.mahfth = mahfth
+        profile.save()
+        return user
+
+    def _post_data(self, rows, initial_forms=0, total_forms=None):
+        data = {
+            "form-TOTAL_FORMS": str(total_forms if total_forms is not None else len(rows)),
+            "form-INITIAL_FORMS": str(initial_forms),
+            "form-MIN_NUM_FORMS": "3",
+            "form-MAX_NUM_FORMS": "1000",
+        }
+        for index, row in enumerate(rows):
+            for key, value in row.items():
+                data[f"form-{index}-{key}"] = value
+        return data
+
+    @staticmethod
+    def _row(direction, quantity, boundary="جار", **extra):
+        row = {
+            "sh": direction,
+            "quantity": quantity,
+            "shar_atjah": boundary,
+            "type_street": "",
+            "width_street": "",
+            "number_strate": "",
+        }
+        row.update(extra)
+        return row
+
+    def test_screen_saves_three_boundaries_and_updates_form_area(self):
+        data = self._post_data(
+            [
+                self._row("شمال", "20"),
+                self._row("جنوب", "20"),
+                self._row("شرق", "30"),
+            ]
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        report = report_masahi.objects.get(form=self.form)
+        shifts = Shift_form_hadod.objects.filter(form=self.form, report_masahi=report)
+        self.assertEqual(shifts.count(), 3)
+        self.assertTrue(all(shift.pk for shift in shifts))
+        self.form.refresh_from_db()
+        # ((شمال+جنوب)/2) × ((شرق+غرب)/2) = (20) × (15)
+        self.assertEqual(float(self.form.erea_asqt), 300.0)
+
+    def test_screen_prefills_existing_boundaries(self):
+        report = report_masahi.objects.create(
+            name="مساحي",
+            form=self.form,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+        Shift_form_hadod.objects.create(
+            form=self.form,
+            report_masahi=report,
+            sh="شمال",
+            quantity="25",
+            shar_atjah="شارع",
+            type_street="اسفلتي",
+            width_street=10,
+            number_strate="12",
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        shifts = response.context["formset"]
+        self.assertEqual(shifts.initial_form_count(), 1)
+        first = shifts.forms[0]
+        self.assertEqual(first.initial["quantity"], "25")
+        self.assertEqual(first.initial["number_strate"], "12")
+        self.assertContains(response, "25")
+        self.assertContains(response, "12")
+
+    def test_editing_updates_row_without_creating_duplicates(self):
+        report = report_masahi.objects.create(
+            name="مساحي",
+            form=self.form,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+        shifts = [
+            Shift_form_hadod.objects.create(
+                form=self.form,
+                report_masahi=report,
+                sh=direction,
+                quantity="20",
+                shar_atjah="جار",
+                number_strate="",
+            )
+            for direction in ("شمال", "جنوب", "شرق")
+        ]
+
+        data = self._post_data(
+            [
+                dict(self._row("شمال", "21"), id=shifts[0].pk),
+                dict(self._row("جنوب", "22"), id=shifts[1].pk),
+                dict(self._row("شرق", "23"), id=shifts[2].pk),
+            ],
+            initial_forms=3,
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            Shift_form_hadod.objects.filter(form=self.form, report_masahi=report).count(),
+            3,
+        )
+        for shift, expected in zip(shifts, ("21", "22", "23")):
+            shift.refresh_from_db()
+            self.assertEqual(shift.quantity, expected)
+
+    def test_deleting_row_removes_it(self):
+        report = report_masahi.objects.create(
+            name="مساحي",
+            form=self.form,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+        shifts = [
+            Shift_form_hadod.objects.create(
+                form=self.form,
+                report_masahi=report,
+                sh=direction,
+                quantity="20",
+                shar_atjah="جار",
+                number_strate="",
+            )
+            for direction in ("شمال", "جنوب", "شرق", "غرب")
+        ]
+
+        rows = [
+            dict(self._row("شمال", "20"), id=shifts[0].pk),
+            dict(self._row("جنوب", "20"), id=shifts[1].pk),
+            dict(self._row("شرق", "20"), id=shifts[2].pk),
+            dict(self._row("غرب", "20"), id=shifts[3].pk),
+        ]
+        rows[3]["DELETE"] = "on"
+        data = self._post_data(rows, initial_forms=4)
+
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Shift_form_hadod.objects.filter(pk=shifts[3].pk).exists())
+        self.assertEqual(
+            Shift_form_hadod.objects.filter(form=self.form, report_masahi=report).count(),
+            3,
+        )
+
+    def test_validation_errors_are_shown_in_page(self):
+        data = self._post_data([self._row("شمال", "20")])
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["formset"].non_form_errors())
+        self.assertContains(response, "alert-danger")
+        self.assertEqual(
+            Shift_form_hadod.objects.filter(form=self.form).count(),
+            0,
+        )
+
+    def test_street_fields_required_only_for_street_rows(self):
+        """صف «جار» بلا بيانات شارع لا يتأثر بصف «شارع» آخر في نفس الفورمسيت."""
+        data = self._post_data(
+            [
+                self._row("شمال", "20", boundary="جار"),
+                self._row("جنوب", "20", boundary="جار"),
+                self._row(
+                    "شرق",
+                    "20",
+                    boundary="شارع",
+                    type_street="اسفلتي",
+                    width_street="10",
+                    number_strate="7",
+                ),
+            ]
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            Shift_form_hadod.objects.filter(form=self.form).count(), 3
+        )
+
+    def test_cannot_open_screen_of_another_mahfth(self):
+        other = Mahfth.objects.create(name="مديرية ثانية")
+        other_form = Form.objects.create(
+            name="قطعة أخرى",
+            mahfth=other,
+            kml_file=SimpleUploadedFile("other.kml", b"<kml/>"),
+        )
+        response = self.client.get(
+            reverse("masha:add_locatios_shift_to_report_masah", args=[other_form.pk])
+        )
+        self.assertEqual(response.status_code, 404)

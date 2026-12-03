@@ -288,15 +288,15 @@ class Form(models.Model):
 	 	gr=0
 	 	for item in hasb:
 	 		if item.sh=="شمال":
-	 			shm+=float(item.quantity)
+	 			shm+=float(item.quantity or 0)
 
 
 	 		elif item.sh=="جنوب":
-	 			jn+=float(item.quantity)
+	 			jn+=float(item.quantity or 0)
 	 		elif item.sh=="شرق":
-	 			shr+=float(item.quantity)
+	 			shr+=float(item.quantity or 0)
 	 		elif item.sh=="غرب":
-	 			gr+=float(item.quantity)
+	 			gr+=float(item.quantity or 0)
 
 
 	 	total=((shm+jn)/2 )* ((shr+gr)/2)
@@ -324,16 +324,16 @@ class Form(models.Model):
 	 	for item in hasb:
 
 	 		if item.sh=="شمال" and item.shar_atjah=="شارع":
-	 			  x+=float(item.width_street)
+	 			  x+=float(item.width_street or 0)
 
 
 	 		elif item.sh=="جنوب"  and item.shar_atjah=="شارع":
-	 			y+=float(item.width_street)
+	 			y+=float(item.width_street or 0)
 	 		elif item.sh=="شرق"  and item.shar_atjah=="شارع":
-	 			z+=float(item.width_street)
+	 			z+=float(item.width_street or 0)
 
 	 		elif item.sh=="غرب"  and item.shar_atjah=="شارع":
-	 			m+=float(item.width_street)
+	 			m+=float(item.width_street or 0)
 	 	if x>=y and x>=z and x>=m:
 	 		
 
@@ -360,16 +360,16 @@ class Form(models.Model):
 	 	for item in hasb:
 
 	 		if item.sh=="شمال" and item.shar_atjah=="شارع":
-	 			  x+=float(item.width_street)
+	 			  x+=float(item.width_street or 0)
 
 
 	 		elif item.sh=="جنوب"  and item.shar_atjah=="شارع":
-	 			y+=float(item.width_street)
+	 			y+=float(item.width_street or 0)
 	 		elif item.sh=="شرق"  and item.shar_atjah=="شارع":
-	 			z+=float(item.width_street)
+	 			z+=float(item.width_street or 0)
 
 	 		elif item.sh=="غرب"  and item.shar_atjah=="شارع":
-	 			m+=float(item.width_street)
+	 			m+=float(item.width_street or 0)
 	 	if x>=y and x>=z and x>=m:
 	 		
 	 		return x

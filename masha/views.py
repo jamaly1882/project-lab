@@ -36,7 +36,7 @@ from .scoping import (
 from django.contrib import messages
 from django.http import HttpResponseRedirect,HttpResponse
 from django.contrib.auth import authenticate,login
-from .forms import Shift_form_hadodForm,Shift_streatrForm,Location_UtmForm,verificationForm,EngNazolForm,BaseShiftFormSet
+from .forms import Shift_form_hadodForm,Shift_streatrForm,Location_UtmForm,verificationForm,EngNazolForm,BaseShiftFormSet,BaseShiftModelFormSet
 
 from django.forms.formsets import formset_factory
 import time
@@ -5609,112 +5609,103 @@ def map_add_data_base(request):
 
 
 
-from django.shortcuts import render, get_object_or_404, redirect
-from django.forms import formset_factory
-from .forms import Shift_form_hadodForm, BaseShiftFormSet
-from .models import Shift_form_hadod, Form, report_masahi
+from django.forms import modelformset_factory
+
+# أقل عدد حدود يجب إدخالها لمحضر النزول (شمال/جنوب/شرق/غرب).
+MIN_BOUNDARIES = 3
+
 
 @mahfth_screen_required
 def add_locatios_shift_to_report_masah(request, id):
+    """إدخال/تعديل حدود وأطوال الإسقاط الخاصة بمحضر النزول.
+
+    الشاشة تعرض الصفوف المحفوظة سابقاً قابلة للتعديل (بدل البدء من جدول
+    فارغ يمسح البيانات القديمة)، وتسمح بحذف صف أو إضافة صفوف جديدة.
+    """
     xx = scoped_form_or_404(request, id)
 
-    ShiftFormSet = formset_factory(
-        Shift_form_hadodForm,
-        formset=BaseShiftFormSet,
+    # لا ننشئ تقريراً لمجرد فتح الشاشة؛ يُنشأ عند الحفظ فقط.
+    mas = report_masahi.objects.filter(name="مساحي", form=xx).first()
+    existing_shifts = (
+        Shift_form_hadod.objects.filter(
+            form=xx,
+            report_masahi=mas,
+        ).order_by("id")
+        if mas is not None
+        else Shift_form_hadod.objects.none()
+    )
+
+    ShiftFormSet = modelformset_factory(
+        Shift_form_hadod,
+        form=Shift_form_hadodForm,
+        formset=BaseShiftModelFormSet,
         extra=1,
-        min_num=3,
-        validate_min=True
+        min_num=MIN_BOUNDARIES,
+        validate_min=True,
+        can_delete=True,
     )
 
     if request.method == 'POST':
-        formset = ShiftFormSet(request.POST)
-
-        # إذا الفورمسيت غير صالح، عرض الفورمسيت مع الأخطاء
-        if not formset.is_valid():
-            return render(
-                request,
-                'masha/add_locatios_shift_to_report_masah.html',
-                {'formset': formset, 'xx': xx}
+        if mas is None:
+            mas, _created = report_masahi.objects.get_or_create(
+                name="مساحي",
+                form=xx,
             )
 
-        # الحصول على أو إنشاء تقرير المساحي
-        mas, created = report_masahi.objects.get_or_create(name="مساحي", form=xx)
-        existing_shifts = list(Shift_form_hadod.objects.filter(form=xx, report_masahi=mas))
-
-        for i, form in enumerate(formset):
-            if not form.cleaned_data:
-                continue  # تجاهل الصفوف الفارغة
-
-            data = form.cleaned_data
-            shar = data.get('shar_atjah')
-            number_strate = data.get('number_strate')
-
-            # رقم الشارع مطلوب فقط إذا الخيار "شارع"
-            if shar and shar.strip() == 'شارع':
-                if not number_strate or number_strate.strip() == '':
-                    continue  # خطأ موجود في الفورمسيت، لا نحفظ هذا الصف
-                number_strate = number_strate.strip()
-            else:
-                number_strate = ''  # لتجنب IntegrityError إذا لم يكن شارع
-
-            # عرض الشارع: فقط إذا أدخل المستخدم قيمة جديدة
-            width_value = data.get('width_street')
-            if width_value in [None, '']:
-                width_value = None  # لن يتم حفظ None، القيمة القديمة تبقى
-
-            # تحديث الصفوف الموجودة إذا رقم الاستمارة ورقم التقرير موجود
-            shift_instance = None
-            if i < len(existing_shifts):
-                candidate = existing_shifts[i]
-                if candidate.form == xx and candidate.report_masahi == mas:
-                    shift_instance = candidate
-
-            if shift_instance:
-                # تحديث كامل الصف بالقيم الجديدة
-                shift_instance.number_strate = number_strate
-                shift_instance.type_street = data['type_street']
-                shift_instance.width_street = data['width_street']
-                shift_instance.shar_atjah = shar
-                shift_instance.quantity = data['quantity']
-                shift_instance.sh = data['sh']
-                if width_value is not None:
-                    shift_instance.width_street = width_value
-                shift_instance.save()
-            else:
-                # إنشاء صف جديد
-                create_data = {
-                    'form': xx,
-                    'report_masahi': mas,
-                    'number_strate': number_strate,
-                    'type_street': data['type_street'],
-                    'shar_atjah': shar,
-                    'quantity': data['quantity'],
-                    'sh': data['sh']
-                }
-                if width_value is not None:
-                    create_data['width_street'] = width_value
-                Shift_form_hadod.objects.create(**create_data)
-
-        # تحديث eraa_asqt مباشرة في جدول Form
-        aa = xx.get_qunit
-        mm = xx.get_street
-        zz = xx.get_street_big
-        if aa is not None and mm is not None:
-            Form.objects.filter(id=xx.id).update(
-                erea_asqt=aa,
-                width_street_big=mm,
-                width_street_big_not=zz
-            )
-
-        return redirect('masha:astkmal_report_masah_nah', id=xx.id)
-
-    else:
-        formset = ShiftFormSet(initial=[{'form': xx.id}])
-        return render(
-            request,
-            'masha/add_locatios_shift_to_report_masah.html',
-            {'xx': xx, 'formset': formset}
+        formset = ShiftFormSet(
+            request.POST,
+            queryset=existing_shifts,
+            form_kwargs={
+                'form_instance': xx,
+                'report_instance': mas,
+            },
         )
+
+        # عند وجود أخطاء تُعرض في القالب (بما فيها أخطاء الفورمسيت العامة
+        # مثل «يجب إدخال 3 حدود على الأقل») مع القيم التي أدخلها المستخدم.
+        if formset.is_valid():
+            for shift in formset.save(commit=False):
+                if shift.pk is None:
+                    shift.form = xx
+                    shift.report_masahi = mas
+                shift.save()
+            for deleted in formset.deleted_objects:
+                deleted.delete()
+
+            # تحديث مساحة الإسقاط وأعراض الشوارع مباشرة في جدول Form
+            aa = xx.get_qunit
+            mm = xx.get_street
+            zz = xx.get_street_big
+            if aa is not None and mm is not None:
+                Form.objects.filter(id=xx.id).update(
+                    erea_asqt=aa,
+                    width_street_big=mm,
+                    width_street_big_not=zz,
+                )
+
+            messages.success(request, "تم حفظ حدود وأطوال الإسقاط بنجاح ✅")
+            return redirect('masha:astkmal_report_masah_nah', id=xx.id)
+    else:
+        formset = ShiftFormSet(
+            queryset=existing_shifts,
+            form_kwargs={
+                'form_instance': xx,
+                'report_instance': mas,
+            },
+        )
+
+    return render(
+        request,
+        'masha/add_locatios_shift_to_report_masah.html',
+        {
+            'xx': xx,
+            'mas': mas,
+            'formset': formset,
+            'existing_shifts': existing_shifts,
+            'min_boundaries': MIN_BOUNDARIES,
+        },
+    )
+
 from django.shortcuts import render, get_object_or_404
 
 @mahfth_screen_required

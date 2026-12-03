@@ -1,0 +1,43 @@
+{% comment %}
+صف واحد من جدول «الحدود والأطوال بحسب الإسقاط».
+
+يُستخدم للصفوف المحفوظة، وللصفوف الفارغة، وللقالب المخفي الذي تنسخه
+الجافاسكربت عند الضغط على «إضافة حد». الحقول مرتبة من اليمين لليسار:
+الاتجاه ← الأبعاد ← الحدود ← عرض الشارع ← نوع الشارع ← رقم الشارع.
+{% endcomment %}
+<tr class="shift-row" data-prefix="{{ form.prefix }}">
+    <td class="col-direction">
+        {{ form.id }}
+        {{ form.sh }}
+        {% for error in form.sh.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
+    <td class="col-quantity">
+        {{ form.quantity }}
+        {% for error in form.quantity.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
+    <td class="col-boundary">
+        {{ form.shar_atjah }}
+        {% for error in form.shar_atjah.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
+    <td class="col-width street-cell">
+        {{ form.width_street }}
+        {% for error in form.width_street.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
+    <td class="col-type street-cell">
+        {{ form.type_street }}
+        {% for error in form.type_street.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
+    <td class="col-number street-cell">
+        {{ form.number_strate }}
+        {% for error in form.number_strate.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
+    <td class="col-delete">
+        {% if form.instance.pk %}
+            <label class="delete-label" title="حذف هذا الحد عند الحفظ">
+                {{ form.DELETE }} حذف
+            </label>
+        {% else %}
+            <button type="button" class="btn btn-link remove-row" title="إزالة الصف">إزالة</button>
+        {% endif %}
+    </td>
+</tr>

@@ -75,16 +75,34 @@ class Shift_form_hadodForm(forms.ModelForm):
         self.form_instance = kwargs.pop('form_instance', None)
         self.report_instance = kwargs.pop('report_instance', None)
         super().__init__(*args, **kwargs)
+        for name in ('sh', 'quantity', 'shar_atjah'):
+            self.fields[name].widget.attrs.setdefault('class', 'form-control')
         self.update_street_fields()
 
+    def submitted_value(self, name):
+        """قيمة الحقل لهذا الصف تحديداً (وليس آخر صف في الفورمسيت).
+
+        الفورمسيت يرسل الحقول باسم ``form-0-shar_atjah`` … لذلك القراءة من
+        ``self.data`` مباشرة كانت تُرجع قيمة آخر صف فقط، فتظهر أخطاء
+        «هذا الحقل مطلوب» في صفوف «جار» بسبب صف «شارع» آخر.
+        """
+        if not self.is_bound:
+            return self.initial.get(name)
+        key = self.add_prefix(name)
+        if key in self.data:
+            return self.data.get(key)
+        return self.data.get(name)
+
     def update_street_fields(self):
-        self.show_street_fields = (
-            self.data.get('shar_atjah') == 'شارع'
-            if self.data else self.initial.get('shar_atjah') == 'شارع'
-        )
-        for field in ['width_street', 'type_street', 'number_strate']:
+        shar = (self.submitted_value('shar_atjah') or '').strip()
+        self.show_street_fields = shar == 'شارع'
+        # نوع الشارع ورقمه مطلوبان فقط إذا كانت الحدود «شارع»،
+        # أما عرض الشارع فاختياري (انظر clean).
+        for field in ['type_street', 'number_strate']:
             self.fields[field].required = self.show_street_fields
-            self.fields[field].widget.attrs['visible'] = self.show_street_fields
+        self.fields['width_street'].required = False
+        for field in ['width_street', 'type_street', 'number_strate']:
+            self.fields[field].widget.attrs['class'] = 'form-control street-field'
 
     def clean(self):
         cleaned_data = super().clean()
@@ -111,23 +129,38 @@ class Shift_form_hadodForm(forms.ModelForm):
                 # إزالة الحقل من cleaned_data بحيث لا يتم حفظ None في قاعدة البيانات
                 if 'width_street' in cleaned_data:
                     del cleaned_data['width_street']
+        else:
+            # إذا لم تكن الحدود شارعاً فلا معنى لبيانات الشارع المخفية،
+            # وتُمسح حتى لا تبقى قيم قديمة من صف محفوظ سابقاً.
+            cleaned_data['number_strate'] = ''
+            cleaned_data['type_street'] = ''
+            cleaned_data['width_street'] = None
 
         return cleaned_data
 from django.forms import BaseFormSet
+from django.forms.models import BaseModelFormSet
 from django.shortcuts import render, get_object_or_404, redirect
-from django.forms import formset_factory, BaseFormSet
-from .forms import Shift_form_hadodForm
+from django.forms import formset_factory
 from .models import Shift_form_hadod, Form, report_masahi
 
-# الفورمسيت المخصص
-class BaseShiftFormSet(BaseFormSet):
+
+class ShiftBoundaryValidationMixin:
+    """تحقق مشترك بين فورمسيت الإنشاء والتعديل.
+
+    يمنع تكرار رقم الشارع داخل الاستمارة نفسها، ويتجاهل الصفوف الفارغة
+    والصفوف المعلَّمة للحذف.
+    """
+
     def clean(self):
+        super().clean()
         if any(self.errors):
             return
 
         numbers_seen = {}
         for i, form in enumerate(self.forms):
             if not form.cleaned_data:
+                continue
+            if hasattr(self, "_should_delete_form") and self._should_delete_form(form):
                 continue
 
             shar = form.cleaned_data.get('shar_atjah')
@@ -146,6 +179,16 @@ class BaseShiftFormSet(BaseFormSet):
                     )
                 else:
                     numbers_seen[number_strate] = i
+
+
+# الفورمسيت المخصص (نماذج غير مرتبطة بقاعدة البيانات)
+class BaseShiftFormSet(ShiftBoundaryValidationMixin, BaseFormSet):
+    pass
+
+
+# فورمسيت النماذج المرتبط بقاعدة البيانات: يُستخدم في شاشة إدخال/تعديل الحدود
+class BaseShiftModelFormSet(ShiftBoundaryValidationMixin, BaseModelFormSet):
+    pass
 
 class Shift_streatrForm(forms.ModelForm):
     #xxr = forms.ModelChoiceField(queryset=Mahther_line.objects.all(), label='رقم  الفرصة', required=True)
