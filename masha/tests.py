@@ -184,3 +184,95 @@ class ReportApprovalFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="approval_space"')
         self.assertContains(response, 'value="head"')
+
+    def test_full_flow_from_management_to_ready_reports(self):
+        """المسار الكامل: اعتماد الإدارة العامة ثم اعتماد رئيس القسم."""
+        manager = self._make_manager("manager8")
+        self.client.force_login(manager)
+        # المعاملة محوّلة إلى الإدارة العامة وبانتظار اعتماد المدير العام.
+        self.report.tr_masah = True
+        self.report.masahi_convert = True
+        self.report.agree_adarah_generl_by_manager_mahfth = False
+        self.report.save()
+
+        incoming = self.client.get(
+            reverse("masha:show_convert_to_mashi_from_fero")
+        ).context["show_manger_form"]
+        self.assertIn(self.report, incoming)
+
+        response = self.client.post(
+            self.url, {"exit": "منجزة", "space": "management", "text36": ""}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.agree_adarah_generl_by_manager_mahfth)
+        self.assertFalse(self.report.return_masah_jm)
+
+        # المعاملة تظهر لرئيس القسم، ولا تظهر في الجاهزة قبل اعتماده.
+        self.client.logout()
+        head = self._make_head("head7", self.mahfth)
+        self.client.force_login(head)
+        pending = self.client.get(
+            reverse("masha:show_convert_to_mashi_from_fero_nah")
+        ).context["show_manger_form"]
+        self.assertIn(self.report, pending)
+        ready_before = self.client.get(
+            reverse("masha:show_report_nah_by_manager")
+        ).context["print_report_x"]
+        self.assertNotIn(self.report, ready_before)
+
+        response = self.client.post(
+            self.url, {"exit": "منجزة", "space": "head", "text36": "2026-12-2"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.return_masah_jm)
+        self.assertFalse(self.report.masahi_convert)
+
+        pending = self.client.get(
+            reverse("masha:show_convert_to_mashi_from_fero_nah")
+        ).context["show_manger_form"]
+        self.assertNotIn(self.report, pending)
+        ready = self.client.get(
+            reverse("masha:show_report_nah_by_manager")
+        ).context["print_report_x"]
+        self.assertIn(self.report, ready)
+
+    def test_head_approval_clears_previous_rejection(self):
+        """اعتماد رئيس القسم يلغي أعلام الرفض السابقة فتظهر المعاملة في الجاهزة."""
+        self.report.rafth_adarah_generl = True
+        self.report.rafth_adarah_generl_by_manager_mahfth = True
+        self.report.save()
+
+        head = self._make_head("head5", self.mahfth)
+        self.client.force_login(head)
+        response = self.client.post(
+            self.url, {"exit": "منجزة", "space": "head", "text36": ""}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.return_masah_jm)
+        self.assertFalse(self.report.rafth_adarah_generl)
+        self.assertFalse(self.report.rafth_adarah_generl_by_manager_mahfth)
+
+        ready = self.client.get(
+            reverse("masha:show_report_nah_by_manager")
+        ).context["print_report_x"]
+        self.assertIn(self.report, ready)
+
+    def test_staff_head_screen_approval_marks_report_ready(self):
+        """حساب رئيس القسم غير المربوط بمديرية يعتمد من شاشته (space=head)."""
+        head = User.objects.create_user("head6", password="pass12345", is_staff=True)
+        self.client.force_login(head)
+
+        response = self.client.post(
+            self.url, {"exit": "منجزة", "space": "head", "text36": ""}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.report.refresh_from_db()
+        self.assertTrue(self.report.return_masah_jm)
+
+        ready = self.client.get(
+            reverse("masha:show_report_nah_by_manager")
+        ).context["print_report_x"]
+        self.assertIn(self.report, ready)
