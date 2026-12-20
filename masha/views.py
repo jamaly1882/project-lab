@@ -5610,9 +5610,11 @@ def map_add_data_base(request):
 
 
 from django.forms import modelformset_factory
+from django.db.models import Case, IntegerField, When
 
-# أقل عدد حدود يجب إدخالها لمحضر النزول (شمال/جنوب/شرق/غرب).
-MIN_BOUNDARIES = 3
+# الجهات الأساسية التي تظهر بالترتيب في جدول الأبعاد والحدود.
+BOUNDARY_DIRECTIONS = ("شمال", "جنوب", "شرق", "غرب")
+MIN_BOUNDARIES = len(BOUNDARY_DIRECTIONS)
 
 
 @mahfth_screen_required
@@ -5626,20 +5628,39 @@ def add_locatios_shift_to_report_masah(request, id):
 
     # لا ننشئ تقريراً لمجرد فتح الشاشة؛ يُنشأ عند الحفظ فقط.
     mas = report_masahi.objects.filter(name="مساحي", form=xx).first()
+    direction_order = Case(
+        *[
+            When(sh=direction, then=position)
+            for position, direction in enumerate(BOUNDARY_DIRECTIONS)
+        ],
+        default=len(BOUNDARY_DIRECTIONS),
+        output_field=IntegerField(),
+    )
     existing_shifts = (
         Shift_form_hadod.objects.filter(
             form=xx,
             report_masahi=mas,
-        ).order_by("id")
+        ).order_by(direction_order, "id")
         if mas is not None
         else Shift_form_hadod.objects.none()
     )
+    existing_directions = set(existing_shifts.values_list("sh", flat=True))
+    missing_directions = [
+        direction for direction in BOUNDARY_DIRECTIONS
+        if direction not in existing_directions
+    ]
+    # min_num ينشئ تلقائياً صفوفاً كافية للوصول إلى أربعة؛ عند وجود
+    # اتجاهات مكررة نضيف ما يلزم أيضاً لعرض كل الجهات الناقصة.
+    existing_count = existing_shifts.count()
+    required_rows = max(MIN_BOUNDARIES, existing_count + len(missing_directions))
+    extra_forms = max(0, required_rows - max(existing_count, MIN_BOUNDARIES))
+    initial_rows = [{"sh": direction} for direction in missing_directions]
 
     ShiftFormSet = modelformset_factory(
         Shift_form_hadod,
         form=Shift_form_hadodForm,
         formset=BaseShiftModelFormSet,
-        extra=1,
+        extra=extra_forms,
         min_num=MIN_BOUNDARIES,
         validate_min=True,
         can_delete=True,
@@ -5659,6 +5680,7 @@ def add_locatios_shift_to_report_masah(request, id):
                 'form_instance': xx,
                 'report_instance': mas,
             },
+            initial=initial_rows,
         )
 
         # عند وجود أخطاء تُعرض في القالب (بما فيها أخطاء الفورمسيت العامة
@@ -5692,6 +5714,7 @@ def add_locatios_shift_to_report_masah(request, id):
                 'form_instance': xx,
                 'report_instance': mas,
             },
+            initial=initial_rows,
         )
 
     return render(
