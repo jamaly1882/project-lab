@@ -248,6 +248,7 @@
         var totalForms = document.getElementById("id_" + prefix + "-TOTAL_FORMS");
         var rowsContainer = document.getElementById("shift-rows");
         var emptyTemplate = document.getElementById("empty-shift-row");
+        var directions = ["شمال", "جنوب", "شرق", "غرب"];
 
         function rowFields(row) {
           return row.querySelectorAll("input, select, textarea");
@@ -312,9 +313,33 @@
         var addButton = document.getElementById("add-row");
         if (addButton && totalForms && emptyTemplate) {
           addButton.addEventListener("click", function () {
+            var usedDirections = new Set();
+            rowsContainer.querySelectorAll("tr.shift-row").forEach(function (row) {
+              if (isMarkedForDelete(row)) return;
+              var directionField = row.querySelector('select[name$="-sh"]');
+              if (directionField && directionField.value) {
+                usedDirections.add(directionField.value);
+              }
+            });
+            var nextDirection = directions.find(function (direction) {
+              return !usedDirections.has(direction);
+            });
+            if (!nextDirection) {
+              window.alert("تم إدخال الاتجاهات الأربعة بالفعل.");
+              return;
+            }
+
             var index = parseInt(totalForms.value, 10) || 0;
             var markup = emptyTemplate.innerHTML.replace(/__prefix__/g, index);
             rowsContainer.insertAdjacentHTML("beforeend", markup);
+            var newRow = rowsContainer.lastElementChild;
+            var directionField = newRow.querySelector('select[name$="-sh"]');
+            directionField.innerHTML = "";
+            var option = document.createElement("option");
+            option.value = nextDirection;
+            option.textContent = nextDirection;
+            directionField.appendChild(option);
+            directionField.value = nextDirection;
             totalForms.value = index + 1;
             syncAll();
           });

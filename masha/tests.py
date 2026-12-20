@@ -354,8 +354,13 @@ class ShiftBoundaryScreenTests(TestCase):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
-        directions = [form["sh"].value() for form in response.context["formset"].forms]
+        forms = response.context["formset"].forms
+        directions = [form["sh"].value() for form in forms]
         self.assertEqual(directions, ["شمال", "جنوب", "شرق", "غرب"])
+        self.assertEqual(
+            [list(form.fields["sh"].choices) for form in forms],
+            [[("شمال", "شمال")], [("جنوب", "جنوب")], [("شرق", "شرق")], [("غرب", "غرب")]],
+        )
 
     def test_report_coordinate_inputs_have_three_parts_per_axis(self):
         url = reverse("masha:astkmal_report_masah_nah", args=[self.form.pk])

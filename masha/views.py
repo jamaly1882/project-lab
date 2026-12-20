@@ -5707,6 +5707,7 @@ def add_locatios_shift_to_report_masah(request, id):
             form_kwargs={
                 'form_instance': xx,
                 'report_instance': mas,
+                'fixed_direction': True,
             },
             initial=initial_rows,
         )
@@ -5741,6 +5742,7 @@ def add_locatios_shift_to_report_masah(request, id):
             form_kwargs={
                 'form_instance': xx,
                 'report_instance': mas,
+                'fixed_direction': True,
             },
             initial=initial_rows,
         )
