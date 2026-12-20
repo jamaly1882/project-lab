@@ -74,7 +74,13 @@ class Shift_form_hadodForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         self.form_instance = kwargs.pop('form_instance', None)
         self.report_instance = kwargs.pop('report_instance', None)
+        fixed_direction = kwargs.pop('fixed_direction', False)
         super().__init__(*args, **kwargs)
+        # تعرض شاشة حدود الإسقاط الاتجاه الثابت الخاص بكل صف كخيار وحيد،
+        # وتمنع تحويل صف الشمال مثلاً إلى اتجاه آخر عند الإرسال.
+        direction = self.initial.get('sh') or getattr(self.instance, 'sh', '')
+        if fixed_direction and direction and direction in dict(CURRENCY_CHOICES_L):
+            self.fields['sh'].choices = [(direction, direction)]
         for name in ('sh', 'quantity', 'shar_atjah'):
             self.fields[name].widget.attrs.setdefault('class', 'form-control')
         self.update_street_fields()
