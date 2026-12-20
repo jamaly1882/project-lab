@@ -30,8 +30,10 @@
         direction: rtl;
         flex-direction: row;
       }
-      body.boundary-page .templatemo-flex-row.flex-content-row {
+      .boundary-page-section {
         display: block;
+        clear: both;
+        width: 100%;
       }
       body.boundary-page .templatemo-content-container {
         direction: rtl;
@@ -112,11 +114,9 @@
           {% endif %}
 
           <!-- بيانات مقدم الطلب -->
-          <div class="templatemo-flex-row flex-content-row">
-            <div class="col-md-12">
-              <div class="panel panel-default margin-10">
-                <div class="panel-heading"><h2 align="right">بيانات مقدم الطلب</h2></div>
-              </div>
+          <div class="boundary-page-section">
+            <div class="panel panel-default margin-10">
+              <div class="panel-heading"><h2 align="right">بيانات مقدم الطلب</h2></div>
             </div>
 
             <div class="templatemo-content-widget white-bg">
@@ -167,11 +167,9 @@
           </div>
 
           <!-- الحدود والأطوال -->
-          <div class="templatemo-flex-row flex-content-row">
-            <div class="col-md-12">
-              <div class="panel panel-default margin">
-                <div class="panel-heading"><h2 align="right">الحدود والاطوال بحسب الاسقاط</h2></div>
-              </div>
+          <div class="boundary-page-section">
+            <div class="panel panel-default margin">
+              <div class="panel-heading"><h2 align="right">الحدود والاطوال بحسب الاسقاط</h2></div>
             </div>
 
             <div class="templatemo-content-widget white-bg">
