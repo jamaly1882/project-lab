@@ -54,7 +54,7 @@ window.addEventListener('popstate', function(event) {
 
 .coordinate-parts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 8px;
   margin-top: 6px;
 }
@@ -476,19 +476,21 @@ function checkCoord(val, selector, message) {
                 '#easting-part-1', '#easting-part-2', '#easting-part-3'
             ];
             const invalidNorthing = northingFields.find(function (selector) {
-                return !/^[0-9]{7}$/.test($(selector).val().trim());
+                const value = $(selector).val().trim();
+                return value !== "" && !/^[0-9]{7}$/.test(value);
             });
             const invalidEasting = eastingFields.find(function (selector) {
-                return !/^[0-9]{6}$/.test($(selector).val().trim());
+                const value = $(selector).val().trim();
+                return value !== "" && !/^[0-9]{6}$/.test(value);
             });
 
             if (invalidNorthing) {
-                alert('يجب إدخال 7 أرقام بالضبط في كل خانة من الشماليات');
+                alert('إذا أُدخلت قيمة في خانة الشماليات فيجب أن تكون 7 أرقام بالضبط');
                 $(invalidNorthing).focus();
                 return;
             }
             if (invalidEasting) {
-                alert('يجب إدخال 6 أرقام بالضبط في كل خانة من الشرقيات');
+                alert('إذا أُدخلت قيمة في خانة الشرقيات فيجب أن تكون 6 أرقام بالضبط');
                 $(invalidEasting).focus();
                 return;
             }

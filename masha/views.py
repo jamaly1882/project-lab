@@ -4535,13 +4535,13 @@ def add_abade_report_masahi(request, id):
             }
             for field_name, required_length in required_lengths.items():
                 value = coordinate_parts[field_name]
-                if (
+                if value and (
                     len(value) != required_length
                     or not value.isascii()
                     or not value.isdigit()
                 ):
                     return HttpResponse(
-                        f"Invalid {field_name}: expected {required_length} digits",
+                        f"Invalid {field_name}: expected {required_length} digits when provided",
                         status=400,
                     )
 
@@ -4591,15 +4591,23 @@ def add_abade_report_masahi(request, id):
         form.save()
 
         # ───── حفظ كل خانة إحداثيات بشكل مستقل ─────
-        if hid_map_location in ("إحداثيات", "احدثيات"):
-            # latitude/longitude legacy fields retain the first segment only;
-            # all six original segments are stored separately as text.
+        if hid_map_location in ("إحداثيات", "احدثيات") and any(coordinate_parts.values()):
+            # الخانات الفارغة تبقى فارغة؛ كل قيمة مدخلة تحفظ منفصلة.
+            # حقلا latitude/longitude القديمان يحتفظان بأول جزء متاح للتوافق.
+            first_northing = next(
+                (coordinate_parts[key] for key in ("northing_1", "northing_2", "northing_3") if coordinate_parts[key]),
+                "0",
+            )
+            first_easting = next(
+                (coordinate_parts[key] for key in ("easting_1", "easting_2", "easting_3") if coordinate_parts[key]),
+                "0",
+            )
             Location.objects.update_or_create(
                 form=form_obj,
                 defaults={
                     "name": name,
-                    "latitude": float(coordinate_parts["northing_1"]),
-                    "longitude": float(coordinate_parts["easting_1"]),
+                    "latitude": float(first_northing),
+                    "longitude": float(first_easting),
                     **coordinate_parts,
                 },
             )

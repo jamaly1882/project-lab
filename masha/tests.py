@@ -375,6 +375,7 @@ class ShiftBoundaryScreenTests(TestCase):
             self.assertContains(response, f'id="{field_id}"')
         self.assertContains(response, 'name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7"')
         self.assertContains(response, 'name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6"')
+        self.assertContains(response, "grid-template-columns: 1fr;")
 
     def test_coordinate_parts_save_independently(self):
         self.form.width_street_big_not = 0
@@ -395,11 +396,11 @@ class ShiftBoundaryScreenTests(TestCase):
             "hid_kah": kah.name,
             "name": self.form.name,
             "easting_1": "012345",
-            "easting_2": "123456",
+            "easting_2": "",
             "easting_3": "234567",
             "northing_1": "0123456",
             "northing_2": "1234567",
-            "northing_3": "2345678",
+            "northing_3": "",
         }
         response = self.client.post(
             reverse("masha:add_abade_report_masahi", args=[self.form.pk]), data
@@ -409,11 +410,11 @@ class ShiftBoundaryScreenTests(TestCase):
         location = Location.objects.get(form=self.form)
         self.assertEqual(
             (location.easting_1, location.easting_2, location.easting_3),
-            ("012345", "123456", "234567"),
+            ("012345", "", "234567"),
         )
         self.assertEqual(
             (location.northing_1, location.northing_2, location.northing_3),
-            ("0123456", "1234567", "2345678"),
+            ("0123456", "1234567", ""),
         )
 
     def test_screen_prefills_existing_boundaries(self):
