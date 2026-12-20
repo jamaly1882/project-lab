@@ -21,6 +21,19 @@
     <![endif]-->
 
     <style>
+      /* Keep this Arabic screen RTL, including the outer sidebar/image strip. */
+      body.boundary-page {
+        direction: rtl;
+        text-align: right;
+      }
+      body.boundary-page > .templatemo-flex-row {
+        direction: rtl;
+        flex-direction: row;
+      }
+      body.boundary-page .templatemo-content-container {
+        direction: rtl;
+        text-align: right;
+      }
       .shift-table th,
       .shift-table td {
         vertical-align: middle;
@@ -49,7 +62,7 @@
       }
     </style>
   </head>
-  <body>
+  <body class="boundary-page" dir="rtl">
     <div class="templatemo-flex-row">
       <div class="templatemo-sidebar">
         <header class="templatemo-site-header">
