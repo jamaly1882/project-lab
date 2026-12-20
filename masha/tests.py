@@ -357,6 +357,8 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<body class="boundary-page" dir="rtl">')
         self.assertContains(response, "flex-direction: row;")
+        self.assertContains(response, "body.boundary-page .templatemo-flex-row.flex-content-row")
+        self.assertContains(response, "display: block;")
         page = response.content.decode()
         applicant_heading = page.index("بيانات مقدم الطلب")
         applicant_data = page.index("اسم صاحب الطلب")
