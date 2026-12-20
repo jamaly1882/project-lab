@@ -8,7 +8,10 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import Profile
-from .models import Form, Mahfth, Shift_form_hadod, report_masahi
+from .models import (
+    Form, Mahfth, Location, Shift_form_hadod, Type_block, Type_kah,
+    Type_map, Type_natural, Type_seol, Unit, report_masahi,
+)
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
@@ -306,7 +309,7 @@ class ShiftBoundaryScreenTests(TestCase):
         data = {
             "form-TOTAL_FORMS": str(total_forms if total_forms is not None else len(rows)),
             "form-INITIAL_FORMS": str(initial_forms),
-            "form-MIN_NUM_FORMS": "3",
+            "form-MIN_NUM_FORMS": "4",
             "form-MAX_NUM_FORMS": "1000",
         }
         for index, row in enumerate(rows):
@@ -327,12 +330,13 @@ class ShiftBoundaryScreenTests(TestCase):
         row.update(extra)
         return row
 
-    def test_screen_saves_three_boundaries_and_updates_form_area(self):
+    def test_screen_saves_four_directional_boundaries_and_updates_form_area(self):
         data = self._post_data(
             [
                 self._row("شمال", "20"),
                 self._row("جنوب", "20"),
                 self._row("شرق", "30"),
+                self._row("غرب", "30"),
             ]
         )
         response = self.client.post(self.url, data)
@@ -340,11 +344,72 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertEqual(response.status_code, 302)
         report = report_masahi.objects.get(form=self.form)
         shifts = Shift_form_hadod.objects.filter(form=self.form, report_masahi=report)
-        self.assertEqual(shifts.count(), 3)
+        self.assertEqual(shifts.count(), 4)
         self.assertTrue(all(shift.pk for shift in shifts))
         self.form.refresh_from_db()
-        # ((شمال+جنوب)/2) × ((شرق+غرب)/2) = (20) × (15)
-        self.assertEqual(float(self.form.erea_asqt), 300.0)
+        # ((شمال+جنوب)/2) × ((شرق+غرب)/2) = (20) × (30)
+        self.assertEqual(float(self.form.erea_asqt), 600.0)
+
+    def test_empty_screen_shows_one_row_per_direction_in_order(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        directions = [form["sh"].value() for form in response.context["formset"].forms]
+        self.assertEqual(directions, ["شمال", "جنوب", "شرق", "غرب"])
+
+    def test_report_coordinate_inputs_have_three_parts_per_axis(self):
+        url = reverse("masha:astkmal_report_masah_nah", args=[self.form.pk])
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        for field_id in (
+            "northing-part-1", "northing-part-2", "northing-part-3",
+            "easting-part-1", "easting-part-2", "easting-part-3",
+        ):
+            self.assertContains(response, f'id="{field_id}"')
+        self.assertContains(response, 'name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7"')
+        self.assertContains(response, 'name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6"')
+
+    def test_coordinate_parts_save_independently(self):
+        self.form.width_street_big_not = 0
+        self.form.save()
+        unit = Unit.objects.create(name="وحدة اختبار", mahfth=self.mahfth)
+        block = Type_block.objects.create(name="بلوك اختبار")
+        natural = Type_natural.objects.create(name="طبيعي")
+        seol = Type_seol.objects.create(name="بعيد عن السيل")
+        kah = Type_kah.objects.create(name="بعيد عن الكهرباء")
+        Type_map.objects.create(name="إحداثيات")
+
+        data = {
+            "hid_gata": unit.pk,
+            "hid_map_location": "إحداثيات",
+            "hid_block": block.pk,
+            "hid_nat": natural.pk,
+            "hid_seol": seol.name,
+            "hid_kah": kah.name,
+            "name": self.form.name,
+            "easting_1": "012345",
+            "easting_2": "123456",
+            "easting_3": "234567",
+            "northing_1": "0123456",
+            "northing_2": "1234567",
+            "northing_3": "2345678",
+        }
+        response = self.client.post(
+            reverse("masha:add_abade_report_masahi", args=[self.form.pk]), data
+        )
+
+        self.assertEqual(response.status_code, 200)
+        location = Location.objects.get(form=self.form)
+        self.assertEqual(
+            (location.easting_1, location.easting_2, location.easting_3),
+            ("012345", "123456", "234567"),
+        )
+        self.assertEqual(
+            (location.northing_1, location.northing_2, location.northing_3),
+            ("0123456", "1234567", "2345678"),
+        )
 
     def test_screen_prefills_existing_boundaries(self):
         report = report_masahi.objects.create(
@@ -389,7 +454,7 @@ class ShiftBoundaryScreenTests(TestCase):
                 shar_atjah="جار",
                 number_strate="",
             )
-            for direction in ("شمال", "جنوب", "شرق")
+            for direction in ("شمال", "جنوب", "شرق", "غرب")
         ]
 
         data = self._post_data(
@@ -397,17 +462,18 @@ class ShiftBoundaryScreenTests(TestCase):
                 dict(self._row("شمال", "21"), id=shifts[0].pk),
                 dict(self._row("جنوب", "22"), id=shifts[1].pk),
                 dict(self._row("شرق", "23"), id=shifts[2].pk),
+                dict(self._row("غرب", "24"), id=shifts[3].pk),
             ],
-            initial_forms=3,
+            initial_forms=4,
         )
         response = self.client.post(self.url, data)
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             Shift_form_hadod.objects.filter(form=self.form, report_masahi=report).count(),
-            3,
+            4,
         )
-        for shift, expected in zip(shifts, ("21", "22", "23")):
+        for shift, expected in zip(shifts, ("21", "22", "23", "24")):
             shift.refresh_from_db()
             self.assertEqual(shift.quantity, expected)
 
@@ -426,7 +492,7 @@ class ShiftBoundaryScreenTests(TestCase):
                 shar_atjah="جار",
                 number_strate="",
             )
-            for direction in ("شمال", "جنوب", "شرق", "غرب")
+            for direction in ("شمال", "جنوب", "شرق", "غرب", "غرب")
         ]
 
         rows = [
@@ -434,17 +500,17 @@ class ShiftBoundaryScreenTests(TestCase):
             dict(self._row("جنوب", "20"), id=shifts[1].pk),
             dict(self._row("شرق", "20"), id=shifts[2].pk),
             dict(self._row("غرب", "20"), id=shifts[3].pk),
+            dict(self._row("غرب", "20"), id=shifts[4].pk, DELETE="on"),
         ]
-        rows[3]["DELETE"] = "on"
-        data = self._post_data(rows, initial_forms=4)
+        data = self._post_data(rows, initial_forms=5)
 
         response = self.client.post(self.url, data)
 
         self.assertEqual(response.status_code, 302)
-        self.assertFalse(Shift_form_hadod.objects.filter(pk=shifts[3].pk).exists())
+        self.assertFalse(Shift_form_hadod.objects.filter(pk=shifts[4].pk).exists())
         self.assertEqual(
             Shift_form_hadod.objects.filter(form=self.form, report_masahi=report).count(),
-            3,
+            4,
         )
 
     def test_validation_errors_are_shown_in_page(self):
@@ -473,13 +539,14 @@ class ShiftBoundaryScreenTests(TestCase):
                     width_street="10",
                     number_strate="7",
                 ),
+                self._row("غرب", "20", boundary="جار"),
             ]
         )
         response = self.client.post(self.url, data)
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
-            Shift_form_hadod.objects.filter(form=self.form).count(), 3
+            Shift_form_hadod.objects.filter(form=self.form).count(), 4
         )
 
     def test_cannot_open_screen_of_another_mahfth(self):

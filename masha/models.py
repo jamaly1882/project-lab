@@ -535,6 +535,13 @@ class Location(models.Model):
     latitude = models.FloatField()
     longitude = models.FloatField()
     description = models.TextField(blank=True)
+    # الإحداثيات المقسمة تحفظ كنصوص حتى لا تضيع الأصفار في بدايتها.
+    easting_1 = models.CharField(max_length=6, blank=True, default="")
+    easting_2 = models.CharField(max_length=6, blank=True, default="")
+    easting_3 = models.CharField(max_length=6, blank=True, default="")
+    northing_1 = models.CharField(max_length=7, blank=True, default="")
+    northing_2 = models.CharField(max_length=7, blank=True, default="")
+    northing_3 = models.CharField(max_length=7, blank=True, default="")
     form=models.OneToOneField(Form,null=True, blank=True,on_delete=models.CASCADE)
 
    

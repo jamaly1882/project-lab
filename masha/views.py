@@ -2718,8 +2718,16 @@ def outpu_report_masah_nah_to_moatn(
 
         locations = [
             {
-                "easting": _coord_number(loc.longitude),
-                "northing": _coord_number(loc.latitude),
+                "eastings": [
+                    loc.easting_1 or _coord_number(loc.longitude),
+                    loc.easting_2,
+                    loc.easting_3,
+                ],
+                "northings": [
+                    loc.northing_1 or _coord_number(loc.latitude),
+                    loc.northing_2,
+                    loc.northing_3,
+                ],
             }
             for loc in Location.objects.filter(form=xx).order_by("id")
         ]
@@ -2728,8 +2736,8 @@ def outpu_report_masah_nah_to_moatn(
 
             locations = [
                 {
-                    "easting": _coord_number(loc.easting),
-                    "northing": _coord_number(loc.northing),
+                    "eastings": [_coord_number(loc.easting), "", ""],
+                    "northings": [_coord_number(loc.northing), "", ""],
                 }
                 for loc in Location_Utm.objects.filter(form=xx).order_by("id")
             ]
@@ -4511,9 +4519,31 @@ def add_abade_report_masahi(request, id):
         tr_masah = request.POST.get('tr_masah', '')
         ss = True if tr_masah == "منجزة" else False
 
-        # ───── استلام الإحداثيات إذا كانت موجودة ─────
-        latitude = request.POST.get('point_1', None)
-        longitude = request.POST.get('point_2', None)
+        # ───── استلام خانات الإحداثيات مستقلةً دون دمج ─────
+        coordinate_parts = {
+            "easting_1": (request.POST.get("easting_1") or "").strip(),
+            "easting_2": (request.POST.get("easting_2") or "").strip(),
+            "easting_3": (request.POST.get("easting_3") or "").strip(),
+            "northing_1": (request.POST.get("northing_1") or "").strip(),
+            "northing_2": (request.POST.get("northing_2") or "").strip(),
+            "northing_3": (request.POST.get("northing_3") or "").strip(),
+        }
+        if hid_map_location in ("إحداثيات", "احدثيات"):
+            required_lengths = {
+                "easting_1": 6, "easting_2": 6, "easting_3": 6,
+                "northing_1": 7, "northing_2": 7, "northing_3": 7,
+            }
+            for field_name, required_length in required_lengths.items():
+                value = coordinate_parts[field_name]
+                if (
+                    len(value) != required_length
+                    or not value.isascii()
+                    or not value.isdigit()
+                ):
+                    return HttpResponse(
+                        f"Invalid {field_name}: expected {required_length} digits",
+                        status=400,
+                    )
 
         # ───── جلب الكائنات المرتبطة ─────
         try:
@@ -4560,21 +4590,19 @@ def add_abade_report_masahi(request, id):
             form.broze=1
         form.save()
 
-        # ───── إنشاء موقع إذا كانت الإحداثيات موجودة ─────
-        if hid_map_location in ("إحداثيات", "احدثيات") and latitude and longitude:
-            try:
-                latitude = float(latitude)
-                longitude = float(longitude)
-                Location.objects.update_or_create(
-                    form=form_obj,
-                    defaults={
-                        "name": name,
-                        "latitude": latitude,
-                        "longitude": longitude,
-                    },
-                )
-            except ValueError:
-                return HttpResponse("Invalid coordinates", status=400)
+        # ───── حفظ كل خانة إحداثيات بشكل مستقل ─────
+        if hid_map_location in ("إحداثيات", "احدثيات"):
+            # latitude/longitude legacy fields retain the first segment only;
+            # all six original segments are stored separately as text.
+            Location.objects.update_or_create(
+                form=form_obj,
+                defaults={
+                    "name": name,
+                    "latitude": float(coordinate_parts["northing_1"]),
+                    "longitude": float(coordinate_parts["easting_1"]),
+                    **coordinate_parts,
+                },
+            )
 
         return HttpResponse(status=200)
 
@@ -5610,9 +5638,11 @@ def map_add_data_base(request):
 
 
 from django.forms import modelformset_factory
+from django.db.models import Case, IntegerField, When
 
-# أقل عدد حدود يجب إدخالها لمحضر النزول (شمال/جنوب/شرق/غرب).
-MIN_BOUNDARIES = 3
+# الجهات الأساسية التي تظهر بالترتيب في جدول الأبعاد والحدود.
+BOUNDARY_DIRECTIONS = ("شمال", "جنوب", "شرق", "غرب")
+MIN_BOUNDARIES = len(BOUNDARY_DIRECTIONS)
 
 
 @mahfth_screen_required
@@ -5626,20 +5656,39 @@ def add_locatios_shift_to_report_masah(request, id):
 
     # لا ننشئ تقريراً لمجرد فتح الشاشة؛ يُنشأ عند الحفظ فقط.
     mas = report_masahi.objects.filter(name="مساحي", form=xx).first()
+    direction_order = Case(
+        *[
+            When(sh=direction, then=position)
+            for position, direction in enumerate(BOUNDARY_DIRECTIONS)
+        ],
+        default=len(BOUNDARY_DIRECTIONS),
+        output_field=IntegerField(),
+    )
     existing_shifts = (
         Shift_form_hadod.objects.filter(
             form=xx,
             report_masahi=mas,
-        ).order_by("id")
+        ).order_by(direction_order, "id")
         if mas is not None
         else Shift_form_hadod.objects.none()
     )
+    existing_directions = set(existing_shifts.values_list("sh", flat=True))
+    missing_directions = [
+        direction for direction in BOUNDARY_DIRECTIONS
+        if direction not in existing_directions
+    ]
+    # min_num ينشئ تلقائياً صفوفاً كافية للوصول إلى أربعة؛ عند وجود
+    # اتجاهات مكررة نضيف ما يلزم أيضاً لعرض كل الجهات الناقصة.
+    existing_count = existing_shifts.count()
+    required_rows = max(MIN_BOUNDARIES, existing_count + len(missing_directions))
+    extra_forms = max(0, required_rows - max(existing_count, MIN_BOUNDARIES))
+    initial_rows = [{"sh": direction} for direction in missing_directions]
 
     ShiftFormSet = modelformset_factory(
         Shift_form_hadod,
         form=Shift_form_hadodForm,
         formset=BaseShiftModelFormSet,
-        extra=1,
+        extra=extra_forms,
         min_num=MIN_BOUNDARIES,
         validate_min=True,
         can_delete=True,
@@ -5659,6 +5708,7 @@ def add_locatios_shift_to_report_masah(request, id):
                 'form_instance': xx,
                 'report_instance': mas,
             },
+            initial=initial_rows,
         )
 
         # عند وجود أخطاء تُعرض في القالب (بما فيها أخطاء الفورمسيت العامة
@@ -5692,6 +5742,7 @@ def add_locatios_shift_to_report_masah(request, id):
                 'form_instance': xx,
                 'report_instance': mas,
             },
+            initial=initial_rows,
         )
 
     return render(

@@ -52,6 +52,20 @@ window.addEventListener('popstate', function(event) {
   100% { transform: translateX(0); }
 }
 
+.coordinate-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.coordinate-part {
+  min-width: 0;
+  text-align: center;
+  direction: ltr;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Highlight Checkbox label when invalid */
 .checkbox-error + label {
   color: red !important;
@@ -171,13 +185,21 @@ input[type="checkbox"]:checked + label span::after {
           </select>
         </div>
         <div id="coord-fields" class="row g-3 mt-2" style="display:none;">
-          <div class="col-md-4">
-            <label>إحداثيات الشمال:   <span style="color: red; font-size: 1.5em;">*</span></label>
-            <input type="text" name="point_1" id="point_1" class="form-control">
+          <div class="col-md-6 coordinate-group" dir="rtl">
+            <label>إحداثيات الشمال (3 خانات، 7 أرقام لكل خانة): <span style="color: red; font-size: 1.5em;">*</span></label>
+            <div class="coordinate-parts" dir="ltr">
+              <input type="text" name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الأولى من الشماليات" placeholder="1234567">
+              <input type="text" name="northing_2" id="northing-part-2" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الثانية من الشماليات" placeholder="1234567">
+              <input type="text" name="northing_3" id="northing-part-3" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الثالثة من الشماليات" placeholder="1234567">
+            </div>
           </div>
-          <div class="col-md-4">
-            <label>إحداثيات الشرق:   <span style="color: red; font-size: 1.5em;">*</span></label>
-            <input type="text"  id="point_2" class="form-control">
+          <div class="col-md-6 coordinate-group" dir="rtl">
+            <label>إحداثيات الشرق (3 خانات، 6 أرقام لكل خانة): <span style="color: red; font-size: 1.5em;">*</span></label>
+            <div class="coordinate-parts" dir="ltr">
+              <input type="text" name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الأولى من الشرقيات" placeholder="123456">
+              <input type="text" name="easting_2" id="easting-part-2" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الثانية من الشرقيات" placeholder="123456">
+              <input type="text" name="easting_3" id="easting-part-3" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الثالثة من الشرقيات" placeholder="123456">
+            </div>
           </div>
         </div>
 
@@ -403,9 +425,23 @@ function checkCoord(val, selector, message) {
     return true;
 }
 
-    // 🔹 إظهار / إخفاء الإحداثيات
+    // تقسيم كل إحداثي إلى ثلاث خانات رقمية مع الانتقال للخانة التالية.
+    document.querySelectorAll(".coordinate-part").forEach(function (input) {
+        input.addEventListener("input", function () {
+            this.value = this.value.replace(/\D/g, "").slice(0, Number(this.maxLength));
+            if (this.value.length === Number(this.maxLength)) {
+                const parts = this.parentElement.querySelectorAll(".coordinate-part");
+                const next = parts[Array.prototype.indexOf.call(parts, this) + 1];
+                if (next) next.focus();
+            }
+        });
+    });
+
+    // إظهار حقول الإحداثيات وتحديث نوع الإسقاط المرسل للخادم.
     $("#location_arth").change(function(){
-        $("#coord-fields").toggle($(this).val() === "إحداثيات");
+        const isCoordinates = $(this).val() === "إحداثيات";
+        $("#coord-fields").toggle(isCoordinates);
+        $("#hid_map_location").val($(this).val());
     });
 
     // 🔹 checkbox إزالة الخطأ عند التحديد
@@ -431,39 +467,32 @@ function checkCoord(val, selector, message) {
             return msg('warning', 'المساحة يجب أن تكون رقم');
         }
 
-        // ✅ الإحداثيات إذا كان النظام "احدثيات"
-      // ✅ الإحداثيات إذا كان النظام "احدثيات"
-if ($('#location_arth').val() === "إحداثيات") {
+        // التحقق من كل خانة مستقلة دون دمجها مع الخانات الأخرى.
+        if ($('#location_arth').val() === "إحداثيات") {
+            const northingFields = [
+                '#northing-part-1', '#northing-part-2', '#northing-part-3'
+            ];
+            const eastingFields = [
+                '#easting-part-1', '#easting-part-2', '#easting-part-3'
+            ];
+            const invalidNorthing = northingFields.find(function (selector) {
+                return !/^[0-9]{7}$/.test($(selector).val().trim());
+            });
+            const invalidEasting = eastingFields.find(function (selector) {
+                return !/^[0-9]{6}$/.test($(selector).val().trim());
+            });
 
-    let north = $('#point_1').val().trim();
-    let east = $('#point_2').val().trim();
-
-    // التحقق من الشمال
-    if (north === "") {
-        alert('يرجى إدخال إحداثيات الشمال');
-        $('#point_1').focus();
-        return;
-    }
-
-    if (!/^\d{7}$/.test(north)) {
-        alert('إحداثيات الشمال يجب أن تتكون من 7 أرقام بالضبط');
-        $('#point_1').focus();
-        return;
-    }
-
-    // التحقق من الشرق
-    if (east === "") {
-        alert('يرجى إدخال إحداثيات الشرق');
-        $('#point_2').focus();
-        return;
-    }
-
-    if (!/^\d{6}$/.test(east)) {
-        alert('إحداثيات الشرق يجب أن تتكون من 6 أرقام بالضبط');
-        $('#point_2').focus();
-        return;
-    }
-}
+            if (invalidNorthing) {
+                alert('يجب إدخال 7 أرقام بالضبط في كل خانة من الشماليات');
+                $(invalidNorthing).focus();
+                return;
+            }
+            if (invalidEasting) {
+                alert('يجب إدخال 6 أرقام بالضبط في كل خانة من الشرقيات');
+                $(invalidEasting).focus();
+                return;
+            }
+        }
         // ✅ بيانات البلوك
         if(!check($('#type_block').val(), '#type_block', 'يرجى اختيار نوع البلوك')) return;
         if(!check($('#mnsobe').val(), '#mnsobe', 'يرجى تحديد منسوب الشارع')) return;
@@ -529,8 +558,6 @@ if ($('#location_arth').val() === "إحداثيات") {
         formData.set('hid_nat', $('#hid_nat').val());
         formData.set('hid_kah', $('#hid_kah').val());
         formData.set('hid_seol', $('#hid_seol').val());
-        formData.set('point_1', $('#point_1').val());
-        formData.set('point_2', $('#point_2').val());
         formData.set('mahther_line', file_kroki);
         formData.set('location_a', file_location);
 
@@ -595,33 +622,7 @@ if ($('#location_arth').val() === "إحداثيات") {
 
 
      
-<script type="text/javascript">
-var location_arth=document.querySelector('#location_arth')
-location_arth.addEventListener('change',function(){
-xx=location_arth.value;
-document.getElementById("hid_map_location").value=xx;
 
-
-if (xx=="إحداثيات"){
-
-document.getElementById("coord-fields").style.display="block";
-     document.getElementById("point_1").style.display="block";
-     document.getElementById("location_shml_lable").style.display="block";
-      document.getElementById("location_shml_lable_2").style.display="block";
-     document.getElementById("point_2").style.display="block";
-}
-else{
-    document.getElementById("point_1").style.display="none";
-     document.getElementById("location_shml_lable").style.display="none";
-      document.getElementById("location_shml_lable_2").style.display="none";
-     document.getElementById("point_2").style.display="none";
-
-
-}
-});
-
-
-</script>
 
 
 

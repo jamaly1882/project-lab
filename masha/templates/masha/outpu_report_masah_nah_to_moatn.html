@@ -438,28 +438,22 @@ th {
 
 <table class="coordinates-table" dir="rtl">
     <colgroup>
-        <col style="width:20%;">
-        <col style="width:30%;">
-        <col style="width:10%;">
-        <col style="width:30%;">
-        <col style="width:10%;">
+        <col style="width:14%;">
+        <col style="width:14%;"><col style="width:14%;"><col style="width:14%;">
+        <col style="width:14%;"><col style="width:14%;"><col style="width:14%;">
     </colgroup>
 
     <tr class="table-head">
-        <td class="label-cell">الإحداثيات</td>
-        <td class="label-cell">الشرقيات</td>
-        <td class="label-cell">الرمز</td>
-        <td class="label-cell">الشماليات</td>
-        <td class="label-cell">الرمز</td>
+        <td class="label-cell">م</td>
+        <td class="label-cell" colspan="3">الشرقيات</td>
+        <td class="label-cell" colspan="3">الشماليات</td>
     </tr>
 
     {% for location in locations|slice:":5" %}
     <tr>
-        <td></td>
-        <td>{{ location.easting|default:"-" }}</td>
-        <td>-</td>
-        <td>{{ location.northing|default:"-" }}</td>
-        <td>-</td>
+        <td>{{ forloop.counter }}</td>
+        {% for value in location.eastings %}<td>{{ value|default:"-" }}</td>{% endfor %}
+        {% for value in location.northings %}<td>{{ value|default:"-" }}</td>{% endfor %}
     </tr>
     {% endfor %}
 
@@ -467,10 +461,8 @@ th {
     {% if forloop.counter > locations|length %}
     <tr>
         <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
-        <td></td>
+        <td></td><td></td><td></td>
+        <td></td><td></td><td></td>
     </tr>
     {% endif %}
     {% endfor %}
