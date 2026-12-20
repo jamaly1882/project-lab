@@ -99,17 +99,6 @@
 
         <div class="templatemo-content-container">
 
-          <div class="templatemo-content-widget white-bg">
-            <h2 class="margin-bottom-10">مهامــي</h2>
-            <p>
-              <label>رقم الاستمارة: {{ xx.id }}</label>
-              &nbsp;&nbsp;
-              <label>أرسلت من: منسق تراخيص البناء (خدمة العملاء)</label>
-              &nbsp;&nbsp;
-              <label>المهمة: إدخال بيانات إسقاط الأرض</label>
-            </p>
-          </div>
-
           {% if messages %}
             {% for message in messages %}
               <div class="alert {% if message.tags == 'error' %}alert-danger{% elif message.tags == 'success' %}alert-success{% else %}alert-info{% endif %}"
@@ -128,10 +117,6 @@
             </div>
 
             <div class="templatemo-content-widget white-bg">
-              <div class="alert alert-info" role="alert" dir="rtl" align="right" style="color: black;">
-                البيانات التالية توضح البيانات التي تم ادخالها من قبل منسق خدمة العملاء
-              </div>
-
               <div class="row form-group">
                 <div class="col-lg-6 col-md-6 form-group" dir="rtl">
                   <label>رقم الهاتف</label>
@@ -187,32 +172,9 @@
             </div>
 
             <div class="templatemo-content-widget white-bg">
-              <div class="alert alert-warning" role="alert" dir="rtl" align="right" style="color: black;">
-                يرجى ادخال بيانات الحدود والابعاد للأرض بحسب الاسقاط في استمارة النزول للمهندس المكلف.
-                <br>
-                <span class="form-help">
-                  يجب إدخال {{ min_boundaries }} حدود على الأقل (مثال: شمال، جنوب، شرق، غرب)،
-                  ونوع الشارع ورقمه مطلوبان فقط عندما تكون الحدود «شارع».
-                </span>
-                {% if existing_shifts %}
-                  <br>
-                  <span class="form-help">
-                    يوجد {{ existing_shifts|length }} حد محفوظ لهذه الاستمارة، ويمكن تعديلها أو حذفها من الجدول أدناه.
-                  </span>
-                {% endif %}
-              </div>
-
               <form method="post" class="invoice-form" dir="rtl" id="shift-form">
                 {% csrf_token %}
                 {{ formset.management_form }}
-
-                {% if formset.non_form_errors %}
-                  <div class="alert alert-danger" role="alert" align="right">
-                    {% for error in formset.non_form_errors %}
-                      <div>{{ error }}</div>
-                    {% endfor %}
-                  </div>
-                {% endif %}
 
                 <div class="table-responsive">
                   <table class="table table-bordered table-striped shift-table">
@@ -233,6 +195,29 @@
                       {% endfor %}
                     </tbody>
                   </table>
+                </div>
+
+                {% if formset.non_form_errors %}
+                  <div class="alert alert-danger" role="alert" dir="rtl" align="right">
+                    {% for error in formset.non_form_errors %}
+                      <div>{{ error }}</div>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+
+                <div class="alert alert-warning" role="alert" dir="rtl" align="right" style="color: black;">
+                  يرجى ادخال بيانات الحدود والابعاد للأرض بحسب الاسقاط في استمارة النزول للمهندس المكلف.
+                  <br>
+                  <span class="form-help">
+                    يجب إدخال {{ min_boundaries }} حدود على الأقل (مثال: شمال، جنوب، شرق، غرب)،
+                    ونوع الشارع ورقمه مطلوبان فقط عندما تكون الحدود «شارع».
+                  </span>
+                  {% if existing_shifts %}
+                    <br>
+                    <span class="form-help">
+                      يوجد {{ existing_shifts|length }} حد محفوظ لهذه الاستمارة، ويمكن تعديلها أو حذفها من الجدول أعلاه.
+                    </span>
+                  {% endif %}
                 </div>
 
                 <div class="form-group text-left">

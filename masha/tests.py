@@ -357,6 +357,15 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<body class="boundary-page" dir="rtl">')
         self.assertContains(response, "flex-direction: row;")
+        page = response.content.decode()
+        applicant_heading = page.index("بيانات مقدم الطلب")
+        applicant_data = page.index("اسم صاحب الطلب")
+        boundaries_heading = page.index("الحدود والاطوال بحسب الاسقاط")
+        boundaries_table = page.index('class="table table-bordered table-striped shift-table"')
+        self.assertLess(applicant_heading, applicant_data)
+        self.assertLess(applicant_data, boundaries_heading)
+        self.assertLess(boundaries_heading, boundaries_table)
+        self.assertNotIn('class="alert alert-warning"', page[boundaries_heading:boundaries_table])
         forms = response.context["formset"].forms
         directions = [form["sh"].value() for form in forms]
         self.assertEqual(directions, ["شمال", "جنوب", "شرق", "غرب"])
