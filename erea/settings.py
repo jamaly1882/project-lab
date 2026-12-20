@@ -285,6 +285,14 @@ def hide_windows_path(path):
         return False
 
 
+class HiddenFileHandler(logging.FileHandler):
+    """FileHandler يبقي السجل متاحاً مع إخفائه في نسخ Windows المجمّدة."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        hide_windows_path(self.baseFilename)
+
+
 # ============================================================
 # CREATE DIRECTORIES
 # ============================================================
@@ -439,7 +447,7 @@ LOGGING = {
     "handlers": {
         "file": {
             "level": "INFO",
-            "class": "logging.FileHandler",
+            "class": "erea.settings.HiddenFileHandler",
             "filename": str(LOG_FILE),
             "encoding": "utf-8",
             "formatter": "verbose",
