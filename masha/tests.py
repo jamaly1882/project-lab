@@ -5,6 +5,7 @@ import tempfile
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from accounts.models import Profile
@@ -376,6 +377,24 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertContains(response, 'name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7"')
         self.assertContains(response, 'name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6"')
         self.assertContains(response, "grid-template-columns: 1fr;")
+
+    def test_report_renders_two_entered_coordinate_pairs_as_two_rows(self):
+        html = render_to_string(
+            "masha/outpu_report_masah_nah_to_moatn.html",
+            {
+                "locations": [{
+                    "coordinate_rows": [
+                        {"easting": "012345", "northing": "0123456"},
+                        {"easting": "123456", "northing": "1234567"},
+                    ]
+                }]
+            },
+        )
+        coordinates_table = html.split('<table class="coordinates-table"', 1)[1].split("</table>", 1)[0]
+
+        self.assertEqual(coordinates_table.count("<tr>"), 2)
+        self.assertIn("012345", coordinates_table)
+        self.assertIn("1234567", coordinates_table)
 
     def test_coordinate_parts_save_independently(self):
         self.form.width_street_big_not = 0
