@@ -439,32 +439,24 @@ th {
 <table class="coordinates-table" dir="rtl">
     <colgroup>
         <col style="width:14%;">
-        <col style="width:14%;"><col style="width:14%;"><col style="width:14%;">
-        <col style="width:14%;"><col style="width:14%;"><col style="width:14%;">
+        <col style="width:43%;">
+        <col style="width:43%;">
     </colgroup>
 
     <tr class="table-head">
         <td class="label-cell">م</td>
-        <td class="label-cell" colspan="3">الشرقيات</td>
-        <td class="label-cell" colspan="3">الشماليات</td>
+        <td class="label-cell">الشرقيات</td>
+        <td class="label-cell">الشماليات</td>
     </tr>
 
-    {% for location in locations|slice:":5" %}
-    <tr>
-        <td>{{ forloop.counter }}</td>
-        {% for value in location.eastings %}<td>{{ value|default:"-" }}</td>{% endfor %}
-        {% for value in location.northings %}<td>{{ value|default:"-" }}</td>{% endfor %}
-    </tr>
-    {% endfor %}
-
-    {% for row in "12345" %}
-    {% if forloop.counter > locations|length %}
-    <tr>
-        <td></td>
-        <td></td><td></td><td></td>
-        <td></td><td></td><td></td>
-    </tr>
-    {% endif %}
+    {% for location in locations %}
+        {% for coordinate in location.coordinate_rows %}
+        <tr>
+            <td>{{ forloop.counter }}</td>
+            <td>{{ coordinate.easting|default:"-" }}</td>
+            <td>{{ coordinate.northing|default:"-" }}</td>
+        </tr>
+        {% endfor %}
     {% endfor %}
 </table>
 

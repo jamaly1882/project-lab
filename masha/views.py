@@ -2716,31 +2716,33 @@ def outpu_report_masah_nah_to_moatn(
         # ثم من Location_Utm (شاشة إضافة موقع جغرافي)
         # ====================================================
 
-        locations = [
-            {
-                "eastings": [
-                    loc.easting_1 or _coord_number(loc.longitude),
-                    loc.easting_2,
-                    loc.easting_3,
-                ],
-                "northings": [
-                    loc.northing_1 or _coord_number(loc.latitude),
-                    loc.northing_2,
-                    loc.northing_3,
-                ],
-            }
-            for loc in Location.objects.filter(form=xx).order_by("id")
-        ]
+        locations = []
+        for loc in Location.objects.filter(form=xx).order_by("id"):
+            eastings = [loc.easting_1, loc.easting_2, loc.easting_3]
+            northings = [loc.northing_1, loc.northing_2, loc.northing_3]
+
+            # السجلات القديمة لا تملك الخانات الجديدة، لذا اعرض قيمتها القديمة
+            # كصف واحد. أما الخانات الجديدة فتبقى مستقلة ولا تكرر قيمة الجزء الأول.
+            if not any(eastings) and not any(northings):
+                eastings[0] = _coord_number(loc.longitude)
+                northings[0] = _coord_number(loc.latitude)
+
+            coordinate_rows = [
+                {"easting": easting, "northing": northing}
+                for easting, northing in zip(eastings, northings)
+                if easting or northing
+            ]
+            if coordinate_rows:
+                locations.append({"coordinate_rows": coordinate_rows})
 
         if not locations:
-
-            locations = [
-                {
-                    "eastings": [_coord_number(loc.easting), "", ""],
-                    "northings": [_coord_number(loc.northing), "", ""],
-                }
-                for loc in Location_Utm.objects.filter(form=xx).order_by("id")
-            ]
+            for loc in Location_Utm.objects.filter(form=xx).order_by("id"):
+                locations.append({
+                    "coordinate_rows": [{
+                        "easting": _coord_number(loc.easting),
+                        "northing": _coord_number(loc.northing),
+                    }],
+                })
 
 
         # ====================================================
