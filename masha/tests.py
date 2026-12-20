@@ -355,6 +355,8 @@ class ShiftBoundaryScreenTests(TestCase):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<body class="boundary-page" dir="rtl">')
+        self.assertContains(response, "flex-direction: row;")
         forms = response.context["formset"].forms
         directions = [form["sh"].value() for form in forms]
         self.assertEqual(directions, ["شمال", "جنوب", "شرق", "غرب"])
