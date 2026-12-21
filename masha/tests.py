@@ -450,6 +450,65 @@ class ShiftBoundaryScreenTests(TestCase):
             ("0123456", "1234567", ""),
         )
 
+    def test_first_coordinate_cells_are_required_when_coordinates_selected(self):
+        self.form.width_street_big_not = 0
+        self.form.save()
+        unit = Unit.objects.create(name="وحدة اختبار", mahfth=self.mahfth)
+        block = Type_block.objects.create(name="بلوك اختبار")
+        natural = Type_natural.objects.create(name="طبيعي")
+        seol = Type_seol.objects.create(name="بعيد عن السيل")
+        kah = Type_kah.objects.create(name="بعيد عن الكهرباء")
+        Type_map.objects.create(name="إحداثيات")
+
+        base_data = {
+            "hid_gata": unit.pk,
+            "hid_map_location": "إحداثيات",
+            "hid_block": block.pk,
+            "hid_nat": natural.pk,
+            "hid_seol": seol.name,
+            "hid_kah": kah.name,
+            "name": self.form.name,
+            "easting_1": "012345",
+            "easting_2": "234567",
+            "easting_3": "",
+            "northing_1": "0123456",
+            "northing_2": "",
+            "northing_3": "",
+        }
+        missing_cases = [
+            {"easting_1": ""},
+            {"northing_1": ""},
+            {"easting_1": "", "northing_1": ""},
+            {"easting_1": "   "},
+        ]
+        for overrides in missing_cases:
+            with self.subTest(overrides=overrides):
+                response = self.client.post(
+                    reverse("masha:add_abade_report_masahi", args=[self.form.pk]),
+                    {**base_data, **overrides},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(Location.objects.filter(form=self.form).exists())
+
+    def test_report_screen_marks_first_coordinate_cells_required(self):
+        url = reverse("masha:astkmal_report_masah_nah", args=[self.form.pk])
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" required',
+        )
+        self.assertContains(
+            response,
+            'name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" required',
+        )
+        self.assertContains(
+            response,
+            "يجب إدخال أول خلية من الشرقيات وأول خلية من الشماليات",
+        )
+
     def test_screen_prefills_existing_boundaries(self):
         report = report_masahi.objects.create(
             name="مساحي",
