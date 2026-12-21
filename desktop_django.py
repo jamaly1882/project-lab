@@ -250,6 +250,10 @@ def write_log(message):
         ) as f:
             f.write(text + "\n")
 
+        # إخفاء ملف السجل بعد إنشائه مع إبقاء التسجيل فعالاً.
+        if IS_FROZEN:
+            hide_windows_path(LOG_FILE)
+
     except Exception:
         pass
 
@@ -286,6 +290,7 @@ def prepare_directories():
         hide_windows_path(APP_DATA_DIR)
         hide_windows_path(BACKUP_PATH)
         hide_windows_path(LOG_PATH)
+        hide_windows_path(LOG_FILE)
 
 
 # ============================================================
