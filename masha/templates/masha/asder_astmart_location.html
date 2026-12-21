@@ -1,240 +1,278 @@
-<html lang="ar">
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>عنوان الصفحة</title>
+    <title>تكليف خروج</title>
 <style>
-   
+    @page {
+        size: A4;
+        margin: 0;
+    }
 
-  body {
-            direction: lft;
+    /* ملاحظة: prepare_report_html() في views.py يحقن لاحقًا قاعدة
+       html,body { font-family: Arial; direction: lft; }
+       لذلك نستخدم هنا محدِّد صنف (class) مع !important حتى تثبت
+       إعدادات هذا التقرير ولا تتأثر بالقاعدة المحقونة. */
+    body.report-page {
+        direction: rtl !important;
+        font-family: 'Hanimation Arabic', 'NotoKufiArabic', 'Neo Sans Arabic', Arial, sans-serif !important;
+        font-size: 11px;
+        color: #1c1c28;
+        background: #ffffff;
+        margin: 0;
+        padding: 8mm;
+    }
+
+    .sheet {
+        border: 2px solid #000661;
+        padding: 10px 12px 14px;
+    }
+
+    /* ================= الترويسة ================= */
+    .header-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        border: 2px solid #000661;
+    }
+
+    .header-table > tr > td {
+        vertical-align: middle;
+        padding: 6px 8px;
+    }
+
+    .entity-cell {
+        width: 38%;
+        text-align: right;
+        font-size: 12px;
+        font-weight: bold;
+        line-height: 1.75;
+        color: #22222e;
+    }
+
+    .logo-cell {
+        width: 24%;
+        text-align: center;
+    }
+
+    .logo-cell .logo {
+        width: 80px;
+        height: auto;
+        max-width: 100%;
+    }
+
+    .meta-cell {
+        width: 38%;
+    }
+
+    .meta-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .meta-table td {
+        padding: 4px 8px;
+        border: none;
+        background-color: #e6e6e6;
+        text-align: right;
+        font-size: 10.5px;
+        line-height: 1.7;
+        vertical-align: middle;
+    }
+
+    /* ================= العنوان والأقسام ================= */
+    .title-bar {
+        text-align: center;
+        font-size: 20px;
+        font-weight: bold;
+        color: #000000;
+        padding: 10px 0 8px 0;
+        margin-bottom: 4px;
+        border-bottom: none;
+    }
+
+    .section-bar {
+        background-color: #000661;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: bold;
+        text-align: right;
+        padding: 5px 8px;
+        margin-top: 12px;
+        page-break-inside: avoid;
+    }
+
+    /* ================= جداول البيانات ================= */
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .data-table td {
+        border: 1px solid #000661;
+        padding: 5px 8px;
+        font-size: 11px;
+        line-height: 1.65;
+        vertical-align: middle;
+        text-align: center;
+        word-wrap: break-word;
+    }
+
+    .data-table td.label {
+        background-color: #000661;
+        color: #ffffff;
+        font-weight: bold;
+        text-align: center;
+    }
+
+    .data-table td.value {
+        background-color: #ffffff;
+    }
 
 
-            font-family:
-                'NotoKufiArabic',
-                Arial,
-                sans-serif;
+    /* قيم رقمية (أرقام هواتف/تواريخ) تبقى باتجاه LTR داخل خلية RTL */
+    .ltr {
+        direction: ltr;
+        unicode-bidi: embed;
+    }
 
-            font-size: 12px;
+    .data-table.joined {
+        margin-top: -1px;
+    }
 
-            padding: 20px;
-        }
+    .data-table td.full-value {
+        text-align: right;
+    }
 
- @page {
-            size: A4;
-            margin: 0;
-        }
+    .note-line {
+        margin-top: 12px;
+        padding: 0 10px;
+        line-height: 1.8;
+    }
 
-
-.header_report {
-    padding-top: 40px;
-    padding-right: 40px;
-    padding-left: 40px;
-    text-align: center;
-    background: #fff;
-    color: black;
-    font-size: 24px;
-    font-weight: bold;
-    border-top: 4px solid #000;
-    border-bottom: 3px solid #000;
-    width: 99%;
-    border-radius: 10px;
-}
-
-#report_left, #company__name_en, #name_en_branch, #address_en, #phone_en {
-    text-align: right;
-}
-
-.card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    word-wrap: break-word;
-    background-color: #fff;
-    background-clip: border-box;
-    border: 1px solid rgba(26, 54, 126, 0.125);
-    border-rad
-}
-
-.table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 20px;
-}
-
-th, td {
-    padding: 5px;
-    border: 1px solid #ccc;
-    text-align: right;
-}
-
-th {
-    background-color: #eee;
-    font-weight: bold;
-}
-.logo {
-    display: block;
-    width: 100px;
-    height: 60px;
-    object-fit: contain;
-    margin: 0 auto;
-}
+    .signature-line {
+        margin-top: 16px;
+        padding: 0 10px;
+        font-weight: bold;
+    }
 </style>
 </head>
-<body>
-<table border="1"  align="center">
+<body class="report-page">
+<div class="sheet">
+    <table class="header-table">
+        <tr>
+            <td class="entity-cell">
+                الجمهورية اليمنية<br>
+                وزارة النقل والاشغال العامة<br>
+                مكتب محافظة صنعاء<br>
+                مكتب {{ form.mahfth.name|default:"—" }}
+            </td>
+            <td class="logo-cell">
+                {% if image_base64 %}
+                <img src="{{ image_base64 }}" class="logo" alt="شعار">
+                {% endif %}
+            </td>
+            <td class="meta-cell">
+                <table class="meta-table">
+                    <tr>
+                        <td>رقم الطلب: <span class="ltr">{{ form.id|default:"—" }}</span></td>
+                    </tr>
+                    <tr>
+                        <td>تاريخ الطلب: {{ form.ajaml|default:"—" }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
+    <div class="title-bar">تكليف خروج</div>
 
-<tr>
-	
+    <table class="data-table">
+        <tr>
+            <td class="value full-value">يكلف الاخوة المهندسين التالية اسمائهم للنزول الميداني والرفع المساحي لأرضية المواطن {{ form.name|default:"—" }}</td>
+        </tr>
+    </table>
+    <table class="data-table joined">
+        <colgroup>
+            <col style="width:18%">
+            <col style="width:32%">
+            <col style="width:18%">
+            <col style="width:32%">
+        </colgroup>
+        <tr>
+            <td class="label">المهندس</td>
+            <td class="value">{{ form.eng_nazol|default:"—" }}</td>
+            <td class="label">صفتة</td>
+            <td class="value">—</td>
+        </tr>
+        <tr>
+            <td class="label">المهندس</td>
+            <td class="value">—</td>
+            <td class="label">صفتة</td>
+            <td class="value">—</td>
+        </tr>
+    </table>
 
-	 	 <td  colspan="1" align="center">
+    <div class="section-bar">بيانات طالب التقرير</div>
+    <table class="data-table">
+        <colgroup>
+            <col style="width:15%">
+            <col style="width:18%">
+            <col style="width:15%">
+            <col style="width:19%">
+            <col style="width:15%">
+            <col style="width:18%">
+        </colgroup>
+        <tr>
+            <td class="label">اسم طالب التقرير</td>
+            <td class="value">{{ form.name|default:"—" }}</td>
+            <td class="label">رقم الهاتف</td>
+            <td class="value"><span class="ltr">{{ form.phone|default:"—" }}</span></td>
+            <td class="label">المديرية</td>
+            <td class="value">{{ form.mahfth.name|default:"—" }}</td>
+        </tr>
+    </table>
+    <table class="data-table joined">
+        <colgroup>
+            <col style="width:18%">
+            <col style="width:32%">
+            <col style="width:18%">
+            <col style="width:32%">
+        </colgroup>
+        <tr>
+            <td class="label">الحي</td>
+            <td class="value">{{ form.streat_name|default:"—" }}</td>
+            <td class="label">رقم وحدة الجوار</td>
+            <td class="value">{{ form.unit.name|default:"—" }}</td>
+        </tr>
+    </table>
+    <table class="data-table joined">
+        <colgroup>
+            <col style="width:15%">
+            <col style="width:18%">
+            <col style="width:15%">
+            <col style="width:19%">
+            <col style="width:15%">
+            <col style="width:18%">
+        </colgroup>
+        <tr>
+            <td class="label">نوع المهمة</td>
+            <td class="value">—</td>
+            <td class="label">ساعة الخروج</td>
+            <td class="value">—</td>
+            <td class="label">ساعة العودة</td>
+            <td class="value">—</td>
+        </tr>
+    </table>
 
-	 		<font  style="font-family: Hanimation Arabic ;" size="+1">رقم  الطلب: {{form.id}} </font>
+    <div class="note-line">تنوية - على المهندسين تسليم التقرير الى الموظف المختص في صباح اليوم التالي ونحملكم مسؤولية التأخير</div>
 
-	 		<br>
-	 	
-	 <font  style="font-family: Hanimation Arabic ;" size="+1">التاريخ: {{form.ajaml}} </font>
-	 		
-	
-	</td>
+    <div class="signature-line">رئيس قسم المساحة</div>
+    <div class="signature-line" style="margin-top: 10px;">/م</div>
 
-
-    	
- 
-
-
-    <td colspan="3" align="right"><h1 align="center" style="font-family: Hanimation Arabic ;">    <img
-        src="{{ image_base64 }}"
-        alt="شعار"
-        class="logo"
-    >
-  <td  colspan="3"  align="right">
-        	<font  style="font-family: Hanimation Arabic ;" size="+1">الجمهورية اليمنية   </font>
-    	<br>
-    	<font  style="font-family: Hanimation Arabic ;" size="+1">وزارة النقل والاشغال العامة  </font>
-    	 <br>
-
-	<font  style="font-family: Hanimation Arabic ;" size="+1"> مكتب محافظة  صنعاء</font>
-
-    	<br>
-
-    	
-	<font  style="font-family: Hanimation Arabic ;" size="+1">مكتب   {{form.mahfth.name}}</font>
-
-</font>
-</td>
-	</tr>
-
-<tr>
-  <td  colspan="6"   style="background-color:#424575; text-align:left; padding-left:230px;" >
-
-	<font   style="font-family: Hanimation Arabic ;" size="+2" color="#FFFFFF">  تكليف  خروج   </font> 
-	</td>
-	</tr>
-<tr>
-  <td  colspan="6"   align="right"><font   style="font-family: Hanimation Arabic ;" size="+1">
-
-	يكلف    الاخوة المهندسين  التالية اسمائهم  للنزول الميداني  والرفع المساحي  لأرضية المواطن     {{form.name}}
-	</td>
-	</tr>
-	<tr>
-		
-	
-		
-			
-		<td colspan="1" align="right"><font   color="#FFFFFF" style="font-family: Hanimation Arabic ;">
-		</font></td>
-	<td colspan="1"style="background-color:#424575;"   align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" >صفتة</td>
-
-		  <td colspan="3"  align="right"><font    style="font-family: Hanimation Arabic ;">{{form.eng_nazol}}</td>
-		<td colspan="1" style="background-color:#424575;"   align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" >المهندس   </td>
-	</tr>
-	
-	<td colspan="1" align="right"><font   color="#FFFFFF" style="font-family: Hanimation Arabic ;">
-		</font></td>
-	<td colspan="1"style="background-color:#424575;"   align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" >صفتة</td>
-
-		  <td colspan="3"  align="right"><font  ></td>
-		<td colspan="1" style="background-color:#424575;"   align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" >المهندس   </td>
-	</tr>
-	
-
-	<tr> 
-    <td  colspan="6"   style="background-color:#424575;"   align="right"><font   color="#FFFFFF" style="font-family: Hanimation Arabic ;" color="#FFFFFF" >بيانات طالب التقرير</font></td>
-
-	</tr>
-			<tr>
-		
-				<td colspan="1"   align="right"><font   style="font-family: Hanimation Arabic ;">{{form.mahfth.name}}</td>
-				<td colspan="1"  style="background-color:#424575;"   align="right"><font    style="font-family: Hanimation Arabic ;" color="#FFFFFF" >المديرية</td>
-	
-			<td colspan="1"  align="right"><font   style="font-family: Hanimation Arabic ;">{{form.phone}}</td>
-				<td colspan="1"  style="background-color:#424575;"   align="right"><font  style="font-family: Hanimation Arabic ;" color="#FFFFFF" >رقم الهاتف</td>
-		  	<td colspan="1"  align="right"><font    style="font-family: Hanimation Arabic ;">{{form.name}}</td>
-			<td colspan="1" style="background-color:#424575;"  align="right"><font    style="font-family: Hanimation Arabic ;" color="#FFFFFF" >اسم طالب التقرير</td>
-	</tr>
-	<tr>
-		
-		
-				<td colspan="1"  align="right"><font   style="font-family: Hanimation Arabic ;">{{form.unit.name}} </font></td>
-			<td colspan="1"  style="background-color:#424575;"   align="right"><font    style="font-family: Hanimation Arabic ;" color="#FFFFFF" > رقم وحدة الجوار</td>
-
-		 	<td colspan="1"  align="right"><font   style="font-family: Hanimation Arabic ;">
-		 {{form.streat_name}}</td>
-			<td colspan="1"  style="background-color:#424575;"  align="right"><font    style="font-family: Hanimation Arabic ;" color="#FFFFFF" >الحي</td>
-		
-
-	</tr>
-
-	<tr>
-		
-		
-				<td colspan="1"  align="right"><font   color="#FFFFFF" style="font-family: Hanimation Arabic ;"></td>
-				<td colspan="1"  style="background-color:#424575;"  align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" >ساعه العودة</td>
-				<td colspan="1"  align="right"><font   color="#FFFFFF" style="font-family: Hanimation Arabic ;"></td>
-			<td colspan="1" style="background-color:#424575;"  align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" > ساعه الخروج</td>
-
-		 	<td colspan="1"  align="right"><font   color="#FFFFFF" style="font-family: Hanimation Arabic ;"></td>
-			<td colspan="1" style="background-color:#424575;"   align="right"><font   style="font-family: Hanimation Arabic ;" color="#FFFFFF" >نوع المهمة</td>
-		
-
-	</tr>
-	
-	
-   <tr>
-		<td colspan="6"  align="right"><font  style="font-family: Hanimation Arabic ;">
-		   .تنوية - على المهندسين  تسليم التقرير  الى الموظف المختص  في صباح اليوم التالي  ونحملكم مسؤولية التأخير
-	</td>
-	</tr>
-         
-	 	              
-
-		<tr align="center"   colspan="6">
-		
-			
-	
-		<td colspan="3"   align="right"><font  style="font-family: Hanimation Arabic ;">رئيس قسم المساحة </font></td>
-
-		
-	</tr>
-
-
-	<tr>
-
-		<td colspan="3" align="right"><font size="+1">/م</font></td>
-
-		
-		
-		
-	</tr>
-
-	
-	
-
-
-</table>
-
+</div>
 </body>
-</font>
 </html>
