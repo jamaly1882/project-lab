@@ -670,6 +670,49 @@ def backup_database():
 
 
 # ============================================================
+# MIGRATE DATABASE
+# قاعدة البيانات المضمّنة قد تكون أقدم من آخر الترحيلات (مثلاً
+# عمود easting_1)، فنطبّق الترحيلات على قاعدة الجهاز قبل تشغيل Django
+# ============================================================
+
+def migrate_database():
+
+    try:
+        os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
+        os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
+
+        write_log("================================")
+        write_log("MIGRATE DATABASE")
+
+        from django.core.management import (
+            execute_from_command_line
+        )
+
+        execute_from_command_line([
+            "manage.py",
+            "migrate",
+            "--noinput",
+        ])
+
+        write_log("DATABASE MIGRATED")
+        return True
+
+    except SystemExit as exc:
+
+        if exc.code in (None, 0):
+            write_log("DATABASE MIGRATED")
+            return True
+
+        write_log(f"MIGRATE EXIT CODE = {exc.code}")
+        return False
+
+    except Exception:
+        write_log("ERROR MIGRATE DATABASE")
+        write_log(traceback.format_exc())
+        return False
+
+
+# ============================================================
 # START DJANGO
 # ============================================================
 
@@ -847,6 +890,12 @@ def main():
 
         # النسخة الاحتياطية
         backup_database()
+
+        # ترحيل قاعدة البيانات إلى آخر إصدار (بعد النسخة الاحتياطية)
+        if not migrate_database():
+            write_log(
+                "WARNING: DATABASE MIGRATION FAILED"
+            )
 
         # تشغيل Django
         write_log("CREATING DJANGO THREAD")
