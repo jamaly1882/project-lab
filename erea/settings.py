@@ -338,6 +338,10 @@ if IS_FROZEN:
     # ملف قاعدة البيانات
     hide_windows_path(DATABASE_PATH)
 
+    # ملفات SQLite الجانبية (WAL / SHM / JOURNAL)
+    for suffix in ("-wal", "-shm", "-journal"):
+        hide_windows_path(str(DATABASE_PATH) + suffix)
+
     # ملف سجل Django
     hide_windows_path(LOG_FILE)
 
