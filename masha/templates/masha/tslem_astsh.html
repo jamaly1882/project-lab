@@ -21,11 +21,12 @@
         color: #1c1c28;
         background: #ffffff;
         margin: 0;
-        padding: 10mm;
+        padding: 8mm;
     }
 
     .sheet {
-        width: 100%;
+        border: 2px solid #000661;
+        padding: 10px 12px 14px;
     }
 
     /* ================= الترويسة ================= */
@@ -33,13 +34,13 @@
         width: 100%;
         border-collapse: collapse;
         table-layout: fixed;
-        border-bottom: 3px solid #424575;
+        border: 2px solid #000661;
     }
 
     .header-table > tr > td,
     .header-table td {
         vertical-align: middle;
-        padding: 4px 8px 12px 8px;
+        padding: 6px 8px;
     }
 
     .entity-cell {
@@ -73,44 +74,33 @@
     }
 
     .meta-table td {
-        border: 1px solid #c3c7d9;
-        padding: 5px 8px;
-        font-size: 11px;
+        padding: 4px 8px;
+        border: none;
+        background-color: #e6e6e6;
+        text-align: right;
+        font-size: 10.5px;
         line-height: 1.7;
         vertical-align: middle;
-        text-align: center;
-    }
-
-    .meta-table .meta-label {
-        width: 45%;
-        background-color: #eef0f7;
-        color: #424575;
-        font-weight: bold;
-    }
-
-    .meta-table .meta-value {
-        font-weight: bold;
-        background-color: #ffffff;
     }
 
     /* ================= العنوان والأقسام ================= */
     .title-bar {
         text-align: center;
-        font-size: 19px;
+        font-size: 20px;
         font-weight: bold;
-        color: #424575;
+        color: #000000;
         padding: 10px 0 8px 0;
         margin-bottom: 4px;
-        border-bottom: 2px solid #424575;
+        border-bottom: none;
     }
 
     .section-bar {
-        background-color: #424575;
+        background-color: #000661;
         color: #ffffff;
-        font-size: 12.5px;
+        font-size: 14px;
         font-weight: bold;
         text-align: right;
-        padding: 6px 12px;
+        padding: 5px 8px;
         margin-top: 12px;
         page-break-inside: avoid;
     }
@@ -123,17 +113,17 @@
     }
 
     .data-table td {
-        border: 1px solid #b9bccd;
-        padding: 6px 10px;
+        border: 1px solid #000661;
+        padding: 5px 8px;
         font-size: 11px;
         line-height: 1.65;
         vertical-align: middle;
-        text-align: right;
+        text-align: center;
         word-wrap: break-word;
     }
 
     .data-table td.label {
-        background-color: #424575;
+        background-color: #000661;
         color: #ffffff;
         font-weight: bold;
         text-align: center;
@@ -143,9 +133,6 @@
         background-color: #ffffff;
     }
 
-    .data-table tr.alt td.value {
-        background-color: #f5f6fa;
-    }
 
     /* جدول ثانٍ ملاصق للأول دون خط مزدوج بينهما */
     .data-table.joined {
@@ -181,12 +168,10 @@
             <td class="meta-cell">
                 <table class="meta-table">
                     <tr>
-                        <td class="meta-label">رقم الطلب</td>
-                        <td class="meta-value"><span class="ltr">{{ aa.id|default:"—" }}</span></td>
+                        <td>رقم الطلب: <span class="ltr">{{ aa.id|default:"—" }}</span></td>
                     </tr>
                     <tr>
-                        <td class="meta-label">تاريخ الطلب</td>
-                        <td class="meta-value">{{ aa.ajaml|default:"—" }}</td>
+                        <td>تاريخ الطلب: {{ aa.ajaml|default:"—" }}</td>
                     </tr>
                 </table>
             </td>
