@@ -416,3 +416,91 @@ exe = EXE(
     console=False,
 
 )
+
+
+# ============================================================
+# HIDE DATABASE + LOGS AFTER BUILD (WINDOWS)
+# ============================================================
+# عند تنفيذ أمر البناء:
+#   python -m PyInstaller --clean --noconfirm desktop_django.spec
+# تُخفى قاعدة البيانات وملفات logs (سمة الإخفاء في Windows)
+# في مجلد المشروع ومجلد الإخراج إن وُجدت فيهما.
+
+
+def _hide_path_after_build(path):
+
+    try:
+
+        if os.name != "nt" or not os.path.exists(path):
+            return False
+
+        import ctypes
+
+        FILE_ATTRIBUTE_HIDDEN = 0x02
+
+        attributes = ctypes.windll.kernel32.GetFileAttributesW(
+            str(path)
+        )
+
+        if attributes == -1:
+            return False
+
+        result = ctypes.windll.kernel32.SetFileAttributesW(
+            str(path),
+            attributes | FILE_ATTRIBUTE_HIDDEN
+        )
+
+        if result:
+            print(f"[HIDE] {path}")
+
+        return bool(result)
+
+    except Exception as exc:
+
+        print(f"[HIDE] تعذر الإخفاء: {path} ({exc})")
+        return False
+
+
+def _hide_database_and_logs(base_dir):
+
+    db_path = os.path.join(
+        base_dir,
+        "db.sqlite3"
+    )
+
+    for candidate in (
+        db_path,
+        db_path + "-wal",
+        db_path + "-shm",
+        db_path + "-journal",
+    ):
+        _hide_path_after_build(candidate)
+
+    logs_dir = os.path.join(
+        base_dir,
+        "logs"
+    )
+
+    if os.path.isdir(logs_dir):
+
+        for root, _dirs, files in os.walk(logs_dir):
+
+            for filename in files:
+
+                _hide_path_after_build(
+                    os.path.join(root, filename)
+                )
+
+        _hide_path_after_build(logs_dir)
+
+
+_hide_database_and_logs(PROJECT)
+
+for _dist_dir in (
+    os.path.join(PROJECT, "dist"),
+    os.path.join(PROJECT, "dist", "نظام_المساحة"),
+    os.path.join(PROJECT, "dist", "desktop_django"),
+):
+
+    if os.path.isdir(_dist_dir):
+        _hide_database_and_logs(_dist_dir)

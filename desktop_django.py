@@ -165,6 +165,18 @@ INITIAL_DATABASE_PATH = os.path.join(
     "db.sqlite3"
 )
 
+
+def hide_database_files():
+    """إخفاء قاعدة البيانات وملفات SQLite الجانبية إن وُجدت."""
+
+    for candidate in (
+        DATABASE_PATH,
+        DATABASE_PATH + "-wal",
+        DATABASE_PATH + "-shm",
+        DATABASE_PATH + "-journal",
+    ):
+        hide_windows_path(candidate)
+
 MEDIA_PATH = os.path.join(
     BASE_DIR,
     "media"
@@ -292,6 +304,13 @@ def prepare_directories():
         hide_windows_path(LOG_PATH)
         hide_windows_path(LOG_FILE)
 
+        # إخفاء جميع ملفات السجلات داخل مجلد logs
+        try:
+            for filename in os.listdir(LOG_PATH):
+                hide_windows_path(os.path.join(LOG_PATH, filename))
+        except Exception:
+            pass
+
 
 # ============================================================
 # DATABASE
@@ -311,7 +330,7 @@ def prepare_database():
         if os.path.isfile(DATABASE_PATH):
             write_log("DATABASE ALREADY EXISTS")
 
-            hide_windows_path(DATABASE_PATH)
+            hide_database_files()
 
             return True
 
@@ -330,8 +349,8 @@ def prepare_database():
         write_log(f"FROM: {INITIAL_DATABASE_PATH}")
         write_log(f"TO: {DATABASE_PATH}")
 
-        # إخفاء ملف قاعدة البيانات
-        hide_windows_path(DATABASE_PATH)
+        # إخفاء ملف قاعدة البيانات وملفاته الجانبية
+        hide_database_files()
 
         return True
 
