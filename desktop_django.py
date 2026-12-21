@@ -162,9 +162,23 @@ DATABASE_PATH = os.path.join(
     "db.sqlite3"
 )
 
-INITIAL_DATABASE_PATH = os.path.join(
-    BUNDLE_DIR,
-    "db.sqlite3"
+# البذرة قد تُضمَّن باسم db.sqlite3 أو باسم اللقطة .db_seed_snapshot.sqlite3
+# (desktop_django.spec يحتفظ بالاسم الأصلي للملف عند التضمين)
+_SEED_CANDIDATES = (
+    ".db_seed_snapshot.sqlite3",
+    "db.sqlite3",
+)
+
+INITIAL_DATABASE_PATH = next(
+    (
+        path
+        for path in (
+            os.path.join(BUNDLE_DIR, name)
+            for name in _SEED_CANDIDATES
+        )
+        if os.path.isfile(path)
+    ),
+    os.path.join(BUNDLE_DIR, "db.sqlite3"),
 )
 
 
