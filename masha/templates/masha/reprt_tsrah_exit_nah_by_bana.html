@@ -124,7 +124,14 @@ window.addEventListener('popstate', function(event) {
     <!-- جدول البيانات -->
     <div class="templatemo-content-widget no-padding">
         <div class="panel panel-default table-responsive">
-            <table class="table table-striped table-bordered templatemo-user-table">
+            <style>
+    /* نفس ألوان وخلايا التقارير: رأس كحلي #000661 وخلايا بيضاء بحدود كحلية */
+    .report-screen-table { border-collapse: collapse; }
+    .report-screen-table th { background-color: #000661 !important; color: #ffffff !important; border: 1px solid #000661 !important; text-align: center; vertical-align: middle; }
+    .report-screen-table td { background-color: #ffffff !important; border: 1px solid #000661 !important; text-align: center; vertical-align: middle; }
+    .report-screen-table tbody tr:hover td { background-color: #eef0f7 !important; }
+</style>
+            <table class="table table-striped table-bordered templatemo-user-table report-screen-table">
                 <thead>
                 <tr align="right">
                     <th>تصريح خروج</th>
