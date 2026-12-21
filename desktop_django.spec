@@ -165,14 +165,115 @@ DB_FILE = os.path.join(
 
 )
 
+DB_SEED_SNAPSHOT = os.path.join(
+    PROJECT,
+    ".db_seed_snapshot.sqlite3"
+)
+
+
+def _make_db_seed_snapshot(source_path, snapshot_path):
+    """
+    لقطة متسقة من قاعدة بيانات المشروع وقت البناء عبر SQLite Backup API،
+    وتشمل أي بيانات داخل WAL، ثم تُختم ببصمة (seed_id) من المحتوى المنطقي
+    حتى يستطيع الـ EXE على أجهزة أخرى معرفة هل تغيّرت بيانات المشروع
+    (حذفًا أو إضافة) مقارنة بقاعدة الجهاز الحالية.
+    """
+
+    import datetime as _datetime
+    import hashlib
+    import sqlite3
+    from pathlib import Path as _Path
+
+    for candidate in (
+        snapshot_path,
+        snapshot_path + "-wal",
+        snapshot_path + "-shm",
+        snapshot_path + "-journal",
+    ):
+        try:
+            os.remove(candidate)
+        except OSError:
+            pass
+
+    source_uri = _Path(source_path).resolve().as_uri() + "?mode=ro"
+
+    source = sqlite3.connect(source_uri, uri=True)
+    try:
+        snapshot = sqlite3.connect(snapshot_path)
+        try:
+            with snapshot:
+                source.backup(snapshot)
+
+            digest = hashlib.sha256()
+            tables = [
+                row[0]
+                for row in snapshot.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type = 'table' "
+                    "AND name NOT LIKE 'sqlite_%' "
+                    "AND name != '_erea_seed_info' "
+                    "ORDER BY name"
+                )
+            ]
+            for table in tables:
+                digest.update(table.encode("utf-8"))
+                rows = snapshot.execute(
+                    f'SELECT * FROM "{table}"'
+                ).fetchall()
+                for row in sorted(rows, key=repr):
+                    digest.update(repr(row).encode("utf-8"))
+
+            seed_id = digest.hexdigest()
+
+            with snapshot:
+                snapshot.execute(
+                    "CREATE TABLE IF NOT EXISTS _erea_seed_info "
+                    "(key TEXT PRIMARY KEY, value TEXT)"
+                )
+                snapshot.execute(
+                    "INSERT OR REPLACE INTO _erea_seed_info (key, value) "
+                    "VALUES ('seed_id', ?)",
+                    (seed_id,),
+                )
+                snapshot.execute(
+                    "INSERT OR REPLACE INTO _erea_seed_info (key, value) "
+                    "VALUES ('created_at', ?)",
+                    (_datetime.datetime.now().isoformat(timespec="seconds"),),
+                )
+        finally:
+            snapshot.close()
+    finally:
+        source.close()
+
+    return seed_id
+
+
 if os.path.isfile(
     DB_FILE
 ):
 
-    add_data(
-        DB_FILE,
-        "."
-    )
+    try:
+
+        _seed_id = _make_db_seed_snapshot(
+            DB_FILE,
+            DB_SEED_SNAPSHOT
+        )
+
+        print(f"[DB SEED] {_seed_id[:16]} -> {DB_SEED_SNAPSHOT}")
+
+        add_data(
+            DB_SEED_SNAPSHOT,
+            "."
+        )
+
+    except Exception as _exc:
+
+        print(f"[DB SEED] WARNING: snapshot failed ({_exc}); bundling db.sqlite3 directly")
+
+        add_data(
+            DB_FILE,
+            "."
+        )
 
 
 # ============================================================
@@ -504,3 +605,17 @@ for _dist_dir in (
 
     if os.path.isdir(_dist_dir):
         _hide_database_and_logs(_dist_dir)
+
+
+# حذف لقطة البذرة المؤقتة بعد اكتمال البناء
+for _candidate in (
+    DB_SEED_SNAPSHOT,
+    DB_SEED_SNAPSHOT + "-wal",
+    DB_SEED_SNAPSHOT + "-shm",
+    DB_SEED_SNAPSHOT + "-journal",
+):
+
+    try:
+        os.remove(_candidate)
+    except OSError:
+        pass
