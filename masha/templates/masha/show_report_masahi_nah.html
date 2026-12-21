@@ -188,7 +188,7 @@ input[type="checkbox"]:checked + label span::after {
           <div class="col-md-6 coordinate-group" dir="rtl">
             <label>إحداثيات الشمال (3 خانات، 7 أرقام لكل خانة): <span style="color: red; font-size: 1.5em;">*</span></label>
             <div class="coordinate-parts" dir="ltr">
-              <input type="text" name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الأولى من الشماليات" placeholder="1234567">
+              <input type="text" name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" required aria-required="true" inputmode="numeric" aria-label="الخانة الأولى من الشماليات" placeholder="1234567">
               <input type="text" name="northing_2" id="northing-part-2" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الثانية من الشماليات" placeholder="1234567">
               <input type="text" name="northing_3" id="northing-part-3" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الثالثة من الشماليات" placeholder="1234567">
             </div>
@@ -196,7 +196,7 @@ input[type="checkbox"]:checked + label span::after {
           <div class="col-md-6 coordinate-group" dir="rtl">
             <label>إحداثيات الشرق (3 خانات، 6 أرقام لكل خانة): <span style="color: red; font-size: 1.5em;">*</span></label>
             <div class="coordinate-parts" dir="ltr">
-              <input type="text" name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الأولى من الشرقيات" placeholder="123456">
+              <input type="text" name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" required aria-required="true" inputmode="numeric" aria-label="الخانة الأولى من الشرقيات" placeholder="123456">
               <input type="text" name="easting_2" id="easting-part-2" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الثانية من الشرقيات" placeholder="123456">
               <input type="text" name="easting_3" id="easting-part-3" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الثالثة من الشرقيات" placeholder="123456">
             </div>
@@ -469,6 +469,15 @@ function checkCoord(val, selector, message) {
 
         // التحقق من كل خانة مستقلة دون دمجها مع الخانات الأخرى.
         if ($('#location_arth').val() === "إحداثيات") {
+            // أول خلية من الشرقيات وأول خلية من الشماليات إلزاميتان عند اختيار الإحداثيات.
+            const firstNorthing = $('#northing-part-1').val().trim();
+            const firstEasting = $('#easting-part-1').val().trim();
+            if (firstNorthing === "" || firstEasting === "") {
+                const missingFirstCell = firstNorthing === "" ? '#northing-part-1' : '#easting-part-1';
+                $(missingFirstCell).addClass('input-error').focus();
+                return msg('warning', 'عند اختيار الإحداثيات يجب إدخال أول خلية من الشرقيات وأول خلية من الشماليات');
+            }
+
             const northingFields = [
                 '#northing-part-1', '#northing-part-2', '#northing-part-3'
             ];

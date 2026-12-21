@@ -4531,6 +4531,12 @@ def add_abade_report_masahi(request, id):
             "northing_3": (request.POST.get("northing_3") or "").strip(),
         }
         if hid_map_location in ("إحداثيات", "احدثيات"):
+            # أول خلية من الشرقيات وأول خلية من الشماليات إلزاميتان عند اختيار الإحداثيات، وبقية الخانات اختيارية.
+            if not coordinate_parts["easting_1"] or not coordinate_parts["northing_1"]:
+                return HttpResponse(
+                    "يجب إدخال أول خلية من الشرقيات وأول خلية من الشماليات عند اختيار الإحداثيات",
+                    status=400,
+                )
             required_lengths = {
                 "easting_1": 6, "easting_2": 6, "easting_3": 6,
                 "northing_1": 7, "northing_2": 7, "northing_3": 7,
