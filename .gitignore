@@ -20,6 +20,7 @@ logs/
 session/
 db.sqlite3
 *.sqlite3
+.db_seed_snapshot.sqlite3*
 *.sql
 
 # Generated static files

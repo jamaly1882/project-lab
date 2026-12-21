@@ -10,6 +10,8 @@ import datetime
 import threading
 import traceback
 import ctypes
+import sqlite3
+from pathlib import Path
 
 import webview
 
@@ -177,6 +179,58 @@ def hide_database_files():
     ):
         hide_windows_path(candidate)
 
+
+def _read_seed_id(db_path):
+    """قراءة بصمة بذرة البناء من قاعدة بيانات (أو None إن لم توجد)."""
+
+    try:
+        uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+        connection = sqlite3.connect(uri, uri=True)
+        try:
+            row = connection.execute(
+                "SELECT value FROM _erea_seed_info WHERE key = 'seed_id'"
+            ).fetchone()
+            return row[0] if row else None
+        finally:
+            connection.close()
+    except Exception:
+        return None
+
+
+def backup_existing_database():
+    """نسخة احتياطية متسقة من قاعدة الجهاز الحالية قبل استبدالها ببذرة البناء."""
+
+    try:
+        os.makedirs(BACKUP_PATH, exist_ok=True)
+
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_path = os.path.join(
+            BACKUP_PATH,
+            f"db_before_seed_{stamp}.sqlite3"
+        )
+
+        try:
+            source = sqlite3.connect(DATABASE_PATH)
+            try:
+                destination = sqlite3.connect(backup_path)
+                try:
+                    with destination:
+                        source.backup(destination)
+                finally:
+                    destination.close()
+            finally:
+                source.close()
+        except Exception:
+            shutil.copy2(DATABASE_PATH, backup_path)
+
+        write_log(f"DATABASE BACKUP BEFORE SEED REFRESH: {backup_path}")
+        return backup_path
+
+    except Exception:
+        write_log("ERROR BACKUP EXISTING DATABASE")
+        write_log(traceback.format_exc())
+        return None
+
 MEDIA_PATH = os.path.join(
     BASE_DIR,
     "media"
@@ -329,6 +383,35 @@ def prepare_database():
         # قاعدة البيانات موجودة بالفعل
         if os.path.isfile(DATABASE_PATH):
             write_log("DATABASE ALREADY EXISTS")
+
+            # إن اختلفت بصمة القاعدة المضمّنة في الـ EXE عن بصمة قاعدة
+            # الجهاز، فبيانات المشروع تغيّرت منذ البناء السابق (حذفًا أو
+            # إضافة) ويجب أن تطابقها قاعدة الجهاز: نُبقي نسخة احتياطية
+            # من القديمة ثم نستبدلها بالبذرة الجديدة. وإن تساوت البصمة
+            # نبقي بيانات الجهاز كما هي (قد يكون المستخدم أدخل بيانات).
+            bundled_seed_id = _read_seed_id(INITIAL_DATABASE_PATH)
+            existing_seed_id = _read_seed_id(DATABASE_PATH)
+
+            if bundled_seed_id is not None and existing_seed_id != bundled_seed_id and os.path.isfile(INITIAL_DATABASE_PATH):
+                write_log(
+                    f"SEED CHANGED: existing={existing_seed_id} bundled={bundled_seed_id}"
+                )
+
+                backup_existing_database()
+
+                # إزالة ملفات WAL/SHM القديمة حتى لا تُعاد على القاعدة الجديدة
+                for suffix in ("-wal", "-shm", "-journal"):
+                    try:
+                        os.remove(DATABASE_PATH + suffix)
+                    except OSError:
+                        pass
+
+                shutil.copy2(
+                    INITIAL_DATABASE_PATH,
+                    DATABASE_PATH
+                )
+
+                write_log("INITIAL DATABASE COPIED (SEED REFRESH)")
 
             hide_database_files()
 

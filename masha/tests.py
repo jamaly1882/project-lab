@@ -658,3 +658,126 @@ class ShiftBoundaryScreenTests(TestCase):
             reverse("masha:add_locatios_shift_to_report_masah", args=[other_form.pk])
         )
         self.assertEqual(response.status_code, 404)
+
+
+class DesktopDatabaseSeedTests(TestCase):
+    """بذرة قاعدة بيانات الـ EXE: بيانات المشروع وقت البناء تطابق جهازًا آخر."""
+
+    @staticmethod
+    def _import_desktop():
+        import sys
+        import types
+
+        sys.modules.setdefault("webview", types.ModuleType("webview"))
+        import desktop_django
+
+        return desktop_django
+
+    @staticmethod
+    def _make_db(path, seed_id, names):
+        import sqlite3
+
+        connection = sqlite3.connect(path)
+        try:
+            with connection:
+                connection.execute(
+                    "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)"
+                )
+                connection.executemany(
+                    "INSERT INTO items (name) VALUES (?)",
+                    [(name,) for name in names],
+                )
+                if seed_id is not None:
+                    connection.execute(
+                        "CREATE TABLE _erea_seed_info "
+                        "(key TEXT PRIMARY KEY, value TEXT)"
+                    )
+                    connection.execute(
+                        "INSERT INTO _erea_seed_info (key, value) "
+                        "VALUES ('seed_id', ?)",
+                        (seed_id,),
+                    )
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _db_names(path):
+        import sqlite3
+
+        connection = sqlite3.connect(path)
+        try:
+            return [
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM items ORDER BY id"
+                )
+            ]
+        finally:
+            connection.close()
+
+    def test_deleted_project_rows_are_removed_on_other_machine(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        desktop_django = self._import_desktop()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundled = os.path.join(tmp, "bundled.sqlite3")
+            current = os.path.join(tmp, "device.sqlite3")
+            backup_dir = os.path.join(tmp, "backup")
+
+            # بذرة البناء: السجلان المتبقيان في قاعدة المشروع
+            self._make_db(bundled, "seed_new", ["يبقى", "جديد"])
+            # قاعدة الجهاز من تشغيل سابق: فيها سجل حُذف من المشروع وسجل خاص بالجهاز
+            self._make_db(current, "seed_old", ["محذوف", "يبقى", "خاص بالجهاز"])
+
+            with mock.patch.object(desktop_django, "DATABASE_PATH", current), \
+                 mock.patch.object(desktop_django, "INITIAL_DATABASE_PATH", bundled), \
+                 mock.patch.object(desktop_django, "BACKUP_PATH", backup_dir):
+                self.assertTrue(desktop_django.prepare_database())
+
+                # البيانات المحذوفة اختفت وحلّت محلها بيانات البناء
+                self.assertEqual(self._db_names(current), ["يبقى", "جديد"])
+
+                # نُسخة احتياطية من قاعدة الجهاز القديمة محفوظة كاملة
+                backups = os.listdir(backup_dir)
+                self.assertEqual(len(backups), 1)
+                backup_path = os.path.join(backup_dir, backups[0])
+                self.assertEqual(
+                    self._db_names(backup_path),
+                    ["محذوف", "يبقى", "خاص بالجهاز"],
+                )
+
+                # عند ثبات البصمة لا تُستبدل بيانات أدخلت لاحقًا على الجهاز
+                import sqlite3
+
+                connection = sqlite3.connect(current)
+                try:
+                    with connection:
+                        connection.execute(
+                            "INSERT INTO items (name) VALUES ('أدخلته بعد التثبيت')"
+                        )
+                finally:
+                    connection.close()
+
+                self.assertTrue(desktop_django.prepare_database())
+                self.assertEqual(
+                    self._db_names(current),
+                    ["يبقى", "جديد", "أدخلته بعد التثبيت"],
+                )
+                self.assertEqual(len(os.listdir(backup_dir)), 1)
+
+    def test_read_seed_id_returns_none_without_stamp_table(self):
+        import os
+        import tempfile
+
+        desktop_django = self._import_desktop()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            plain = os.path.join(tmp, "plain.sqlite3")
+            self._make_db(plain, None, ["أ"])
+            self.assertIsNone(desktop_django._read_seed_id(plain))
+            self.assertIsNone(
+                desktop_django._read_seed_id(os.path.join(tmp, "missing.sqlite3"))
+            )
