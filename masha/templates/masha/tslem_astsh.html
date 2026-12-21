@@ -1,224 +1,262 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="ar">
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>عنوان الصفحة</title>
+    <title>طلب رفع مساحي — استشارة</title>
 <style>
-   
+    @page {
+        size: A4;
+        margin: 0;
+    }
 
-  body {
-            direction: lft;
+    /* ملاحظة: prepare_report_html() في views.py يحقن لاحقًا قاعدة
+       html,body { font-family: Arial; direction: lft; }
+       لذلك نستخدم هنا محدِّد صنف (class) مع !important حتى تثبت
+       إعدادات هذا التقرير ولا تتأثر بالقاعدة المحقونة. */
+    body.report-page {
+        direction: rtl !important;
+        font-family: 'NotoKufiArabic', 'Hanimation Arabic', 'Neo Sans Arabic', Arial, sans-serif !important;
+        font-size: 13px;
+        color: #1c1c28;
+        background: #ffffff;
+        margin: 0;
+        padding: 12mm;
+    }
 
+    .sheet {
+        width: 100%;
+    }
 
-            font-family:
-                'NotoKufiArabic',
-                Arial,
-                sans-serif;
+    /* ================= الترويسة ================= */
+    .header-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        border-bottom: 3px solid #424575;
+    }
 
-            font-size: 12px;
+    .header-table > tr > td,
+    .header-table td {
+        vertical-align: middle;
+        padding: 4px 8px 12px 8px;
+    }
 
-            padding: 20px;
-        }
+    .entity-cell {
+        width: 38%;
+        text-align: right;
+        font-size: 14px;
+        font-weight: bold;
+        line-height: 2;
+        color: #22222e;
+    }
 
+    .logo-cell {
+        width: 24%;
+        text-align: center;
+    }
 
-.header_report {
-    padding-top: 40px;
-    padding-right: 40px;
-    padding-left: 40px;
-    text-align: center;
-    background: #fff;
-    color: black;
-    font-size: 24px;
-    font-weight: bold;
-    border-top: 4px solid #000;
-    border-bottom: 3px solid #000;
-    width: 99%;
-    border-radius: 10px;
-}
+    .logo-cell .logo {
+        width: 95px;
+        height: auto;
+        max-width: 100%;
+    }
 
-#report_left, #company__name_en, #name_en_branch, #address_en, #phone_en {
-    text-align: right;
-}
+    .meta-cell {
+        width: 38%;
+    }
 
-.logo {
-    display: block;
-    width: 90px;
-    height: 55px;
-    object-fit: contain;
-    margin: 0 auto;
-}
-.card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    word-wrap: break-word;
-    background-color: #fff;
-    background-clip: border-box;
-    border: 1px solid rgba(26, 54, 126, 0.125);
-    border-rad
-}
+    .meta-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
 
-.table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 20px;
-}
+    .meta-table td {
+        border: 1px solid #c3c7d9;
+        padding: 6px 10px;
+        font-size: 13px;
+        line-height: 1.7;
+        vertical-align: middle;
+        text-align: center;
+    }
 
-th, td {
-    padding: 5px;
-    border: 1px solid #ccc;
-    text-align: right;
-}
+    .meta-table .meta-label {
+        width: 45%;
+        background-color: #eef0f7;
+        color: #424575;
+        font-weight: bold;
+    }
 
-th {
-    background-color: #eee;
-    font-weight: bold;
-}
+    .meta-table .meta-value {
+        font-weight: bold;
+        background-color: #ffffff;
+    }
+
+    /* ================= العنوان والأقسام ================= */
+    .title-bar {
+        text-align: center;
+        font-size: 24px;
+        font-weight: bold;
+        color: #424575;
+        padding: 14px 0 10px 0;
+        margin-bottom: 4px;
+        border-bottom: 2px solid #424575;
+    }
+
+    .section-bar {
+        background-color: #424575;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: bold;
+        text-align: right;
+        padding: 8px 14px;
+        margin-top: 16px;
+        page-break-inside: avoid;
+    }
+
+    /* ================= جداول البيانات ================= */
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .data-table td {
+        border: 1px solid #b9bccd;
+        padding: 9px 11px;
+        font-size: 13px;
+        line-height: 1.8;
+        vertical-align: middle;
+        text-align: right;
+        word-wrap: break-word;
+    }
+
+    .data-table td.label {
+        background-color: #424575;
+        color: #ffffff;
+        font-weight: bold;
+        text-align: center;
+    }
+
+    .data-table td.value {
+        background-color: #ffffff;
+    }
+
+    .data-table tr.alt td.value {
+        background-color: #f5f6fa;
+    }
+
+    /* جدول ثانٍ ملاصق للأول دون خط مزدوج بينهما */
+    .data-table.joined {
+        margin-top: -1px;
+    }
+
+    /* قيم رقمية (أرقام هواتف/هوية/تواريخ) تبقى باتجاه LTR داخل خلية RTL */
+    .ltr {
+        direction: ltr;
+        unicode-bidi: embed;
+    }
 </style>
 </head>
-<body>
+<body class="report-page">
+<div class="sheet">
 
+    <!-- ===== الترويسة: الجهة | الشعار | رقم وتاريخ الطلب ===== -->
+    <table class="header-table">
+        <tr>
+            <td class="entity-cell">
+                الجمهورية اليمنية<br>
+                وزارة النقل والاشغال العامة<br>
+                مكتب محافظة صنعاء<br>
+                مكتب {{ aa.mahfth.name|default:"—" }}
+            </td>
 
-<table border="2"  align="center">
+            <td class="logo-cell">
+                {% if image_base64 %}
+                <img src="{{ image_base64 }}" class="logo" alt="شعار">
+                {% endif %}
+            </td>
 
+            <td class="meta-cell">
+                <table class="meta-table">
+                    <tr>
+                        <td class="meta-label">رقم الطلب</td>
+                        <td class="meta-value"><span class="ltr">{{ aa.id|default:"—" }}</span></td>
+                    </tr>
+                    <tr>
+                        <td class="meta-label">تاريخ الطلب</td>
+                        <td class="meta-value">{{ aa.ajaml|default:"—" }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
-<tr  colspan="10">
-	 <td  colspan="3" align="center">
+    <div class="title-bar">طلب رفع مساحي</div>
 
-	 		<font  س style="font-family: Hanimation Arabic ;"  size="+1">رقم الطلب : {{aa.id}} </font>
+    <!-- ===== بيانات الطلب ===== -->
+    <div class="section-bar">بيانات الطلب</div>
+    <table class="data-table">
+        <colgroup>
+            <col style="width:18%">
+            <col style="width:32%">
+            <col style="width:18%">
+            <col style="width:32%">
+        </colgroup>
+        <tr>
+            <td class="label">اسم صاحب الطلب</td>
+            <td class="value">{{ aa.name_wk|default:"—" }}</td>
+            <td class="label">صفة مقدم الطلب</td>
+            <td class="value">{{ aa.saft_sahb_talab|default:"—" }}</td>
+        </tr>
+        <tr class="alt">
+            <td class="label">الغرض من الاستشارة</td>
+            <td class="value">{{ aa.type_talb_astshr.name|default:"—" }}</td>
+            <td class="label">الغرض التقرير</td>
+            <td class="value">{{ aa.hidden_ansh_hdm|default:"—" }}</td>
+        </tr>
+    </table>
+    <table class="data-table joined">
+        <colgroup>
+            <col style="width:15%">
+            <col style="width:18%">
+            <col style="width:15%">
+            <col style="width:19%">
+            <col style="width:15%">
+            <col style="width:18%">
+        </colgroup>
+        <tr>
+            <td class="label">اسم المالك الرئيسي</td>
+            <td class="value">{{ aa.name|default:"—" }}</td>
+            <td class="label">رقم الهوية</td>
+            <td class="value"><span class="ltr">{{ aa.card_id|default:"—" }}</span></td>
+            <td class="label">رقم الهاتف</td>
+            <td class="value"><span class="ltr">{{ aa.phone|default:"—" }}</span></td>
+        </tr>
+    </table>
 
-	 		<br>
-	 	
-	 	 <font  style="font-family: Hanimation Arabic ;" size="+1">تاريخ الطلب   {{aa.ajaml}}</font>
-	 		
-	
-	</td>
+    <!-- ===== بيانات الموقع ===== -->
+    <div class="section-bar">بيانات الموقع والوثيقة</div>
+    <table class="data-table">
+        <colgroup>
+            <col style="width:15%">
+            <col style="width:18%">
+            <col style="width:15%">
+            <col style="width:19%">
+            <col style="width:15%">
+            <col style="width:18%">
+        </colgroup>
+        <tr>
+            <td class="label">الحي</td>
+            <td class="value">{{ aa.streat_name_gr|default:"—" }}</td>
+            <td class="label">اسم الشارع</td>
+            <td class="value">{{ aa.streat_name|default:"—" }}</td>
+            <td class="label">رقم وحدة الجوار</td>
+            <td class="value">{{ aa.unit.name|default:"—" }}</td>
+        </tr>
+    </table>
 
-	 	
-
-
-    	
- 
-
-
-<td colspan="3" style="text-align: center; vertical-align: middle; width: 40%;">
-    <img
-                src="{{ image_base64 }}"
-                alt="شعار"
-                class="logo"
-            >
-
-</td>
-
-        <td  colspan="4"  align="right">
-        	<font  style="font-family: Hanimation Arabic ;"  size="+1">الجمهورية اليمنية   </font>
-    	<br>
-    		<font  style="font-family: Hanimation Arabic ;" size="+1">وزارة النقل والاشغال العامة  </font>
-    	 <br>
-
-    	<font  style="font-family: Hanimation Arabic ;"  size="+1">مكتب محافظة صنعاء</font>
-<br>
-
-  <font  style="font-family: Hanimation Arabic ;" size="+1">مكتب   {{aa.mahfth.name}}</font>
-
-    	
-    </td>
-	</tr>
-	<tr> 
-        <td  colspan="10"  align="center"><h1 align="center" style="font-family: Hanimation Arabic ;"  size="+5"> طلب رفع مساحي     </h1> 
-</td>
-
-         </tr>
-
-
-	<tr> 
-    <td  colspan="10" style="background-color:#424575;" align="right"><font style="font-family: Hanimation Arabic ;"  color="#FFFFFF"   size="+2">بيانات الطلب   </h1> 
-</h1>
-</td>
-
-         </tr>
-
-	        
-		
-
-
-
-
-	
-			<tr>
-
-		  <td  colspan="4" align="right"><font    style="font-family: Hanimation Arabic ;" size="+1"> {{aa.name_wk}}       </td>
-	
-				<td  style="background-color:#424575;" colspan="1"  align="right"><font    style="font-family: Hanimation Arabic ;" size="+2" color="#FFFFFF">  اسم صاحب الطلب</td>
-
-  <td  colspan="4" align="right"><font    style="font-family: Hanimation Arabic ;"size="+1"> {{aa.saft_sahb_talab}}       </td>
-		
-		
-
-<td  style="background-color:#424575;"  colspan="1"  align="right"><font   style="font-family: Hanimation Arabic ;"size="+2" color="#FFFFFF">صفة مقدم الطلب</td>
-			
-	</tr>
-
-			
-			<tr>
-  <td  colspan="4" align="right"><font    style="font-family: Hanimation Arabic ;"size="+1"> {{aa.type_talb_astshr.name}}       </td>
-<td  style="background-color:#424575;"  colspan="1"  align="right"><font   style="font-family: Hanimation Arabic ;"size="+2" color="#FFFFFF">الغرض من الاستشارة</td>
-					
-  <td  colspan="4" align="right"><font    style="font-family: Hanimation Arabic ;"size="+1"> {{aa.hidden_ansh_hdm}}       </td>
-<td  style="background-color:#424575;"  colspan="1"  align="right"><font   style="font-family: Hanimation Arabic ;"size="+2" color="#FFFFFF">الغرض التقرير</td>
-			
-
-	</tr>
-
-			<tr>
-
-		
-			<td  colspan="2" align="right"><font  style="font-family: Hanimation Arabic ;"size="+1">{{aa.phone}}</td>
-			<td colspan="1" style="background-color:#424575;"align="right"><font    style="font-family: Hanimation Arabic ;"size="+2" color="#FFFFFF">رقم الهاتف </td>
-	
-		<td  colspan="1" align="right"><font    style="font-family: Hanimation Arabic ;" size="+1">{{aa.card_id}}</td>
-			<td colspan="1" style="background-color:#424575;" align="right"><font   style="font-family: Hanimation Arabic ;" size="+2" color="#FFFFFF">رقم الهوية </td>
-		  <td  colspan="4" align="right"><font    style="font-family: Hanimation Arabic ;" size="+1"> {{aa.name}}       </td>
-		<td  style="background-color:#424575;"  colspan="1"  align="right"><font    style="font-family: Hanimation Arabic ;" size="+2"color="#FFFFFF">اسم المالك الرئيسي</td>
-	</tr>
-
-<tr> 
-    <td  colspan="10"  style="background-color:#424575;" align="right"><font   color="#FFFFFF" style="font-family: blod ;"size="+2" color="#FFFFFF">بيانات الموقع والوثيقة</font></td>
-
-	</tr>
-
-	<tr>
-		
-		
-			<td  colspan="2" align="right"><font    style="font-family: Hanimation Arabic ;" size="+1">{{aa.unit.name}}
-		<td colspan="1" style="background-color:#424575;"align="right"><font    style="font-family: Hanimation Arabic ;" size="+2" color="#FFFFFF"> رقـم وحدة الجوار</td>
-			<td  colspan="1" align="right"><font    style="font-family: Hanimation Arabic ;" size="+1">{{aa.streat_name}}</td>
-		<td colspan="1" style="background-color:#424575;" align="right"> <font    style="font-family: Hanimation Arabic ;" size="+2" color="#FFFFFF">اسم الشارع</td>
-
-		  <td  colspan="4" align="right"><font   style="font-family: Hanimation Arabic ;" size="+1">
-		 {{aa.streat_name_gr}}</td>
-		<td colspan="1" style="background-color:#424575;" align="right"><font  style="font-family: Hanimation Arabic ;" size="+2" color="#FFFFFF">الحـــي</td>
-		
-
-	</tr>
-
-	
-	
-    
-	
-	
-	
-	
-	
-
-
-</table>
-
+</div>
 </body>
 </html>
-
-
-
-
