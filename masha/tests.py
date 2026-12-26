@@ -1432,6 +1432,64 @@ class EngineerEditDirectoratePermissionTests(TestCase):
         )
         self.assertEqual(response.context["rafth_ald"], 2)
 
+    def test_engineer_can_open_and_save_rejected_report_regardless_of_name_or_tr_masah(self):
+        """المرفوض بسبب (2) يظهر لمهندس مديريته ويعدّله ولو تغيّر اسمه/ترحيله.
+
+        يظهر في «الطلبات المرفوضة»، ويُفتح في تعديل بيانات التقرير ويُحفظ؛
+        وبعد الحفظ يُرفع علم الرفض فيختفي من قائمة المرفوضة ويدخل قائمة
+        اعتماد المدير.
+        """
+        form = self._make_form("طلب مرفوض صنعاء", self.own_mahfth)
+        report = report_masahi.objects.create(
+            name="تقرير آخر",
+            form=form,
+            resone=self.resone_report,
+            tr_masah=False,
+            rafth_adarah_generl=True,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+
+        response = self.client.get(
+            reverse("masha:show_report_nah_by_manager_rafth")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(
+            report.id,
+            set(response.context["print_report_x"].values_list("id", flat=True)),
+        )
+
+        response = self.client.get(
+            reverse("masha:search_edit_form", args=[form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            reverse("masha:edit_report_ajax", args=[form.id]),
+            {"name": "بيانات معدلة"},
+        )
+        self.assertEqual(response.status_code, 200)
+        form.refresh_from_db()
+        report.refresh_from_db()
+        self.assertEqual(form.name, "بيانات معدلة")
+        self.assertFalse(report.rafth_adarah_generl)
+
+        response = self.client.get(
+            reverse("masha:show_report_nah_by_manager_rafth")
+        )
+        self.assertNotIn(
+            report.id,
+            set(response.context["print_report_x"].values_list("id", flat=True)),
+        )
+
+    def test_engineer_role_without_permission_can_open_report_edit(self):
+        """دور مهندس المساحة يكفي لدخول تعديل بيانات التقرير بلا صلاحية مباشرة."""
+        engineer = self._make_engineer("eng-no-perm", self.own_mahfth)
+        self.client.force_login(engineer)
+        response = self.client.get(
+            reverse("masha:search_edit_form", args=[self.own_report_form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
     def test_engineer_invalid_dimensions_post_rerenders_with_errors(self):
         """إدخال خاطئ في الأبعاد يعيد الصفحة بأخطائها بدل خطأ خادم."""
         shift = Shift_form_hadod.objects.create(

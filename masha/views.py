@@ -282,11 +282,14 @@ def scoped_form_for_edit_or_404(request, form_id):
 
 def report_data_edit_gate_report(form_obj):
     """تقرير «بيانات التقرير» في حالته المسموح بتعديلها: مرفوض بسبب (2)
-    مع بقاء علم الرفض الأول، كما في بوابة شاشة تعديل بيانات التقرير."""
+    مع بقاء علم الرفض الأول، كما في بوابة شاشة تعديل بيانات التقرير.
+
+    لا يُشترط اسم التقرير ولا علم الترحيل (tr_masah): فالتقرير المرفوض
+    بسبب (2) يظهر لمهندس مديريته في «الطلبات المرفوضة» وشاشة تعديل
+    بيانات التقرير ولو لم تُستكمل حالتا الاسم/الترحيل بعد.
+    """
     return report_masahi.objects.filter(
-        name="مساحي",
         form=form_obj,
-        tr_masah=True,
         rafth_adarah_generl=True,
         resone_id=2,
     ).first()
@@ -4185,7 +4188,7 @@ def edit_report_ajax(request,id):
         if not is_global_mahfth_manager(request.user):
             gate_report = report_data_edit_gate_report(form_obj)
             any_report = gate_report or report_masahi.objects.filter(
-                name="مساحي", form=form_obj
+                form=form_obj
             ).first()
             if report_rejected_by_head(any_report) or gate_report is None:
                 return JsonResponse(
@@ -4315,7 +4318,7 @@ def get_units_by_mderah(request):
         units = Unit.objects.filter(mahfth_id=mderah_id).values('id', 'name')
         return JsonResponse({'units': list(units)})
     return JsonResponse({'units': []}, status=400)
-@user_passes_test(lambda u: u.is_superuser or u.has_perm('masha.add_shift_form_hadod'))
+@user_passes_test(lambda u: u.is_superuser or is_area_manager(u) or u.has_perm('masha.add_shift_form_hadod') or get_user_role(u) == ROLE_SURVEY_ENGINEER)
 @mahfth_screen_required
 def search_edit_form(request, id):
     form_obj = scoped_form_for_edit_or_404(request, id)
@@ -4324,7 +4327,7 @@ def search_edit_form(request, id):
     # المديرية فلا يفتحها في حالة رفض رئيس القسم ولا خارج حالتها المسموحة.
     if not is_global_mahfth_manager(request.user):
         any_report = mas or report_masahi.objects.filter(
-            name="مساحي", form=form_obj
+            form=form_obj
         ).first()
         if report_rejected_by_head(any_report):
             messages.error(
