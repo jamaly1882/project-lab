@@ -369,6 +369,42 @@ def filter_forms_for_edit(queryset, user):
     return queryset.filter(scope_filter)
 
 
+def filter_reports_for_edit(queryset, user):
+    """تقييد تقارير شاشات التعديل بمديرية المستخدم نفسها (طلب التقرير/وحدته).
+
+    نظير ``filter_forms_for_edit`` للتقارير: تُستخدم في قائمة التقارير
+    المرفوضة التي تفتح صفحات تعديل المهندس (الأبعاد وبيانات التقرير)،
+    حتى يرى مهندس المديرية نفسها — المرتبط بمديرية مباشرة أو بمدينة
+    اسماً — تقارير مديريته فقط، ولا تظهر لغيره تقارير مديرية أخرى.
+    """
+    if user is None or not user.is_authenticated:
+        return queryset.none()
+    if _can_edit_any_mahfth(user):
+        return queryset
+
+    mahfth = get_user_mahfth(user)
+    if mahfth is not None:
+        scope_filter = Q(form__mahfth=mahfth) | Q(
+            form__mahfth__isnull=True, form__unit__mahfth=mahfth
+        )
+    else:
+        names = _user_city_directorate_names(user)
+        if not names:
+            return queryset.none()
+        scope_filter = Q(form__mahfth__name__in=names) | Q(
+            form__mahfth__isnull=True, form__unit__mahfth__name__in=names
+        )
+
+    if queryset.query.is_sliced:
+        low = queryset.query.low_mark
+        high = queryset.query.high_mark
+        base = queryset.all()
+        base.query.clear_limits()
+        return base.filter(scope_filter)[low:high]
+
+    return queryset.filter(scope_filter)
+
+
 def get_user_city_name(user):
     """اسم مدينة المستخدم.
 
