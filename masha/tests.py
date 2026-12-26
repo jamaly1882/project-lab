@@ -2,7 +2,7 @@
 
 import tempfile
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.template.loader import render_to_string
@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from accounts.models import Profile
 from .models import (
-    Form, Mahfth, Location, Shift_form_hadod, Type_block, Type_kah,
+    Form, Mahfth, Location, Resone, Shift_form_hadod, Type_block, Type_kah,
     Type_map, Type_natural, Type_seol, Unit, report_masahi,
 )
 
@@ -781,3 +781,225 @@ class DesktopDatabaseSeedTests(TestCase):
             self.assertIsNone(
                 desktop_django._read_seed_id(os.path.join(tmp, "missing.sqlite3"))
             )
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class EngineerEditDirectoratePermissionTests(TestCase):
+    """تعديل الأبعاد وبيانات التقرير: مديرية الطلب نفسها مديرية المهندس فقط.
+
+    يغطي صفحتي المهندس:
+    * ``search-page`` (تعديل بيانات التقرير) وما يحفظه: ``edit_report_ajax``.
+    * ``serch_data_report_mashi_to_update`` (تعديل الأبعاد): ``edit_form_shifts_nah``.
+    """
+
+    def setUp(self):
+        self.own_mahfth = Mahfth.objects.create(name="مديرية صنعاء")
+        self.other_mahfth = Mahfth.objects.create(name="مديرية عدن")
+        self.engineer = self._make_engineer("eng-own", self.own_mahfth)
+        # شاشة تعديل بيانات التقرير تتطلب هذه الصلاحية أصلاً (user_passes_test).
+        self.perm = Permission.objects.get(
+            codename="add_shift_form_hadod",
+            content_type__app_label="masha",
+            content_type__model="shift_form_hadod",
+        )
+        self.engineer.user_permissions.add(self.perm)
+        # أسباب الرفض التي تتحقق منها الشاشتان برقم ثابت.
+        self.resone_shifts = Resone.objects.create(id=1, name="سبب الأبعاد")
+        self.resone_report = Resone.objects.create(id=2, name="سبب التقرير")
+
+        self.own_report_form = self._make_form("طلب تقرير صنعاء", self.own_mahfth)
+        self._make_report(self.own_report_form, self.resone_report)
+        self.other_report_form = self._make_form("طلب تقرير عدن", self.other_mahfth)
+        self._make_report(self.other_report_form, self.resone_report)
+
+        self.own_shifts_form = self._make_form("طلب أبعاد صنعاء", self.own_mahfth)
+        self.own_shifts_report = self._make_report(
+            self.own_shifts_form, self.resone_shifts
+        )
+        self.other_shifts_form = self._make_form("طلب أبعاد عدن", self.other_mahfth)
+        self.other_shifts_report = self._make_report(
+            self.other_shifts_form, self.resone_shifts
+        )
+
+        self.client.force_login(self.engineer)
+
+    @staticmethod
+    def _make_engineer(username, mahfth, is_staff=False):
+        user = User.objects.create_user(
+            username, password="pass12345", is_staff=is_staff
+        )
+        profile, _ = Profile.objects.get_or_create(user=user)
+        profile.role = "مهندس مساحة"
+        profile.mahfth = mahfth
+        profile.save()
+        return user
+
+    @staticmethod
+    def _make_form(name, mahfth, unit=None):
+        return Form.objects.create(name=name, mahfth=mahfth, unit=unit)
+
+    @staticmethod
+    def _make_report(form, resone):
+        return report_masahi.objects.create(
+            name="مساحي",
+            form=form,
+            resone=resone,
+            tr_masah=True,
+            rafth_adarah_generl=True,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+
+    def _search_ids(self, url_name):
+        response = self.client.get(reverse(url_name), {"q": "طلب"})
+        self.assertEqual(response.status_code, 200, url_name)
+        return {item["id"] for item in response.json()["results"]}
+
+    def test_report_data_search_only_returns_own_directorate(self):
+        ids = self._search_ids("masha:live_search_ajax_report")
+        self.assertIn(self.own_report_form.id, ids)
+        self.assertNotIn(self.other_report_form.id, ids)
+
+    def test_dimensions_search_only_returns_own_directorate(self):
+        ids = self._search_ids("masha:live_search_ajax_hadod_a")
+        self.assertIn(self.own_shifts_form.id, ids)
+        self.assertNotIn(self.other_shifts_form.id, ids)
+
+    def test_legacy_form_without_mahfth_follows_its_unit_directorate(self):
+        """طلب قديم بلا مديرية مباشرة: مديريته من وحدته، بنفس القاعدة."""
+        own_unit = Unit.objects.create(name="وحدة صنعاء", mahfth=self.own_mahfth)
+        other_unit = Unit.objects.create(name="وحدة عدن", mahfth=self.other_mahfth)
+        legacy_own = self._make_form("طلب قديم صنعاء", None, unit=own_unit)
+        legacy_other = self._make_form("طلب قديم عدن", None, unit=other_unit)
+
+        ids = self._search_ids("masha:live_search_ajax_report")
+        self.assertIn(legacy_own.id, ids)
+        self.assertNotIn(legacy_other.id, ids)
+        self.assertEqual(
+            self.client.get(
+                reverse("masha:edit_form_shifts_nah", args=[legacy_other.id])
+            ).status_code,
+            404,
+        )
+
+    def test_engineer_cannot_open_other_directorate_report_data_edit(self):
+        response = self.client.get(
+            reverse("masha:search_edit_form", args=[self.other_report_form.id])
+        )
+        self.assertEqual(response.status_code, 404)
+
+        response = self.client.get(
+            reverse("masha:search_edit_form", args=[self.own_report_form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_engineer_cannot_open_other_directorate_dimensions_edit(self):
+        response = self.client.get(
+            reverse("masha:edit_form_shifts_nah", args=[self.other_shifts_form.id])
+        )
+        self.assertEqual(response.status_code, 404)
+
+        response = self.client.get(
+            reverse("masha:edit_form_shifts_nah", args=[self.own_shifts_form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_engineer_cannot_save_other_directorate_report_data(self):
+        response = self.client.post(
+            reverse("masha:edit_report_ajax", args=[self.other_report_form.id]),
+            {"name": "اسم معدّل"},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.other_report_form.refresh_from_db()
+        self.assertEqual(self.other_report_form.name, "طلب تقرير عدن")
+
+    def test_engineer_cannot_save_other_directorate_dimensions(self):
+        response = self.client.post(
+            reverse("masha:edit_form_shifts_nah", args=[self.other_shifts_form.id]),
+            {},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            Shift_form_hadod.objects.filter(form=self.other_shifts_form).count(), 0
+        )
+        self.other_shifts_report.refresh_from_db()
+        self.assertTrue(self.other_shifts_report.rafth_adarah_generl)
+
+    def test_engineer_can_save_dimensions_of_own_directorate(self):
+        shift = Shift_form_hadod.objects.create(
+            form=self.own_shifts_form,
+            report_masahi=self.own_shifts_report,
+            sh="شمال",
+            quantity="20",
+            shar_atjah="جار",
+            number_strate="",
+        )
+        data = {
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "1",
+            "form-MIN_NUM_FORMS": "0",
+            "form-MAX_NUM_FORMS": "1000",
+            "form-0-id": str(shift.pk),
+            "form-0-sh": "شمال",
+            "form-0-quantity": "25",
+            "form-0-shar_atjah": "جار",
+            "form-0-type_street": "",
+            "form-0-width_street": "",
+            "form-0-number_strate": "",
+        }
+        response = self.client.post(
+            reverse("masha:edit_form_shifts_nah", args=[self.own_shifts_form.id]),
+            data,
+        )
+        self.assertEqual(response.status_code, 302)
+        shift.refresh_from_db()
+        self.assertEqual(shift.quantity, "25")
+        self.own_shifts_report.refresh_from_db()
+        self.assertFalse(self.own_shifts_report.rafth_adarah_generl)
+
+    def test_staff_engineer_without_directorate_cannot_search_or_edit(self):
+        """مهندس is_staff بلا مديرية مربوطة لا يتجاوز مديريته (لا توجد له أصلاً)."""
+        staff_engineer = self._make_engineer("eng-staff", None, is_staff=True)
+        staff_engineer.user_permissions.add(self.perm)
+        self.client.force_login(staff_engineer)
+
+        for url_name in (
+            "masha:live_search_ajax_report",
+            "masha:live_search_ajax_hadod_a",
+        ):
+            response = self.client.get(reverse(url_name), {"q": "طلب"})
+            self.assertEqual(response.status_code, 200, url_name)
+            self.assertEqual(response.json()["results"], [], url_name)
+
+        self.assertEqual(
+            self.client.get(
+                reverse(
+                    "masha:search_edit_form", args=[self.own_report_form.id]
+                )
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse(
+                    "masha:edit_form_shifts_nah",
+                    args=[self.own_shifts_form.id],
+                )
+            ).status_code,
+            404,
+        )
+        response = self.client.post(
+            reverse("masha:edit_report_ajax", args=[self.own_report_form.id]),
+            {"name": "اسم معدّل"},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.own_report_form.refresh_from_db()
+        self.assertEqual(self.own_report_form.name, "طلب تقرير صنعاء")
+
+    def test_superuser_search_still_sees_all_directorates(self):
+        admin = User.objects.create_superuser(
+            "admin-edit", "admin@example.com", "pass12345"
+        )
+        self.client.force_login(admin)
+        ids = self._search_ids("masha:live_search_ajax_report")
+        self.assertIn(self.own_report_form.id, ids)
+        self.assertIn(self.other_report_form.id, ids)
