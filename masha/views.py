@@ -24,6 +24,7 @@ from .scoping import (
     ROLE_DEPARTMENT_HEAD,
     ROLE_SURVEY_ENGINEER,
     filter_forms,
+    filter_forms_for_edit,
     filter_reports,
     get_user_mahfth,
     get_user_role,
@@ -264,6 +265,17 @@ def scoped_form_or_404(request, form_id):
 def scoped_report_or_404(request, report_id):
     """لا تسمح بفتح أو تعديل تقرير مرتبط بمديرية أخرى."""
     return get_object_or_404(filter_reports(report_masahi.objects.all(), request.user), id=report_id)
+
+
+def scoped_form_for_edit_or_404(request, form_id):
+    """فتح/حفظ تعديلات المهندس (الأبعاد وبيانات التقرير) للمديرية نفسها فقط.
+
+    الطلب الذي مديريته غير مديرية المستخدم (أو مستخدم لا مديرية له) يعيد
+    404 كما لو لم يوجد، فلا يمكن تعديله بتغيير رقم الرابط أو بإرسال مباشر.
+    """
+    return get_object_or_404(
+        filter_forms_for_edit(Form.objects.all(), request.user), id=form_id
+    )
 
 import folium
 from folium.plugins import FastMarkerCluster
@@ -4112,7 +4124,7 @@ def edit_report_ajax(request,id):
 
         # ───── جلب الكائنات المرتبطة بأمان ─────
         try:
-            form_obj = scoped_form_or_404(request, id)
+            form_obj = scoped_form_for_edit_or_404(request, id)
             report=filter_reports(report_masahi.objects.filter(form=form_obj,tr_masah=True,rafth_adarah_generl=False), request.user)
 
         except Form.DoesNotExist:
@@ -4243,7 +4255,7 @@ def get_units_by_mderah(request):
 @user_passes_test(lambda u: u.is_superuser or u.has_perm('masha.add_shift_form_hadod'))
 @mahfth_screen_required
 def search_edit_form(request, id):
-    form_obj = scoped_form_or_404(request, id)
+    form_obj = scoped_form_for_edit_or_404(request, id)
     res=Resone.objects.get(id=2)
     mas = report_masahi.objects.filter(name="مساحي",form=form_obj,tr_masah=True,rafth_adarah_generl=True,resone=res).first()
     if not mas:
@@ -4358,7 +4370,7 @@ def live_search_ajax_hadod_a(request):
     results = []
 
     if query:
-        matches = filter_forms(Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query) | Q(id__icontains=query)
         ), request.user).order_by('-id')[:50]
 
@@ -4399,15 +4411,17 @@ def live_search_ajax(request):
             })
 
     return JsonResponse({"results": results})
+
+
+@mahfth_screen_required
 def live_search_ajax_report(request):
     query = request.GET.get('q', '').strip()
     results = []
 
     if query:
-        matches = Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query) | Q(id__icontains=query)
-        )[:50]  # الحد الأعلى للنتائج
-        matches = filter_forms(matches, request.user)
+        ), request.user)[:50]  # الحد الأعلى للنتائج
 
         for obj in matches:
             results.append({
@@ -4448,7 +4462,7 @@ def live_search_ajax_bana(request):
 # صفحة تعديل البيانات
 @mahfth_screen_required
 def edit_form(request, id):
-    form_obj = scoped_form_or_404(request, id)
+    form_obj = scoped_form_for_edit_or_404(request, id)
 
     if request.method == 'POST':
         # تحديث البيانات مباشرة من request.POST
@@ -5809,7 +5823,7 @@ def serch_data_report_mashi_to_update(request):
 from django.forms import modelformset_factory
 @mahfth_screen_required
 def edit_form_shifts(request, id):
-    form_obj = scoped_form_or_404(request, id)
+    form_obj = scoped_form_for_edit_or_404(request, id)
 
     # السماح فقط إذا tr_masah=False
     mas = report_masahi.objects.filter(
@@ -5875,7 +5889,7 @@ def edit_form_shifts(request, id):
 from django.forms import modelformset_factory
 @mahfth_screen_required
 def edit_form_shifts_nah(request,id):
-        form_obj = scoped_form_or_404(request, id)
+        form_obj = scoped_form_for_edit_or_404(request, id)
         
         res=Resone.objects.get(id=1)
         mas = report_masahi.objects.filter(name="مساحي",form=form_obj,tr_masah=True,rafth_adarah_generl=True,resone=res).first()
