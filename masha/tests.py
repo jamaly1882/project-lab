@@ -1319,6 +1319,112 @@ class EngineerEditDirectoratePermissionTests(TestCase):
         self.own_shifts_report.refresh_from_db()
         self.assertFalse(self.own_shifts_report.rafth_adarah_generl)
 
+    def test_engineer_linked_by_city_name_can_edit_own_directorate_dimensions(self):
+        """مهندس مديريته مربوطة بمدينته اسماً فقط يعدّل أبعاد مديريته نفسها.
+
+        يشمل المسار كاملاً: بحث الأبعاد، قائمة التقارير المرفوضة (مدخل
+        التعديل)، فتح ``edit_form_shifts_nah`` وحفظه — وتبقى مديرية أخرى
+        محجوبة في كل خطوة.
+        """
+        city_engineer = User.objects.create_user(
+            "eng-city", password="pass12345"
+        )
+        profile, _ = Profile.objects.get_or_create(user=city_engineer)
+        profile.role = "مهندس مساحة"
+        profile.mahfth = None
+        profile.city = City.objects.create(city="صنعاء", phone_number="1")
+        profile.save()
+        self.client.force_login(city_engineer)
+
+        ids = self._search_ids("masha:live_search_ajax_hadod_a")
+        self.assertIn(self.own_shifts_form.id, ids)
+        self.assertNotIn(self.other_shifts_form.id, ids)
+
+        response = self.client.get(
+            reverse("masha:show_report_nah_by_manager_rafth")
+        )
+        self.assertEqual(response.status_code, 200)
+        report_ids = set(
+            response.context["print_report_x"].values_list("id", flat=True)
+        )
+        self.assertIn(self.own_shifts_report.id, report_ids)
+        self.assertNotIn(self.other_shifts_report.id, report_ids)
+
+        response = self.client.get(
+            reverse("masha:edit_form_shifts_nah", args=[self.own_shifts_form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        response = self.client.get(
+            reverse(
+                "masha:edit_form_shifts_nah", args=[self.other_shifts_form.id]
+            )
+        )
+        self.assertEqual(response.status_code, 404)
+
+        shift = Shift_form_hadod.objects.create(
+            form=self.own_shifts_form,
+            report_masahi=self.own_shifts_report,
+            sh="شمال",
+            quantity="20",
+            shar_atjah="جار",
+            number_strate="",
+        )
+        data = {
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "1",
+            "form-MIN_NUM_FORMS": "0",
+            "form-MAX_NUM_FORMS": "1000",
+            "form-0-id": str(shift.pk),
+            "form-0-sh": "شمال",
+            "form-0-quantity": "25",
+            "form-0-shar_atjah": "جار",
+            "form-0-type_street": "",
+            "form-0-width_street": "",
+            "form-0-number_strate": "",
+        }
+        response = self.client.post(
+            reverse("masha:edit_form_shifts_nah", args=[self.own_shifts_form.id]),
+            data,
+        )
+        self.assertEqual(response.status_code, 302)
+        shift.refresh_from_db()
+        self.assertEqual(shift.quantity, "25")
+        self.own_shifts_report.refresh_from_db()
+        self.assertFalse(self.own_shifts_report.rafth_adarah_generl)
+
+    def test_engineer_invalid_dimensions_post_rerenders_with_errors(self):
+        """إدخال خاطئ في الأبعاد يعيد الصفحة بأخطائها بدل خطأ خادم."""
+        shift = Shift_form_hadod.objects.create(
+            form=self.own_shifts_form,
+            report_masahi=self.own_shifts_report,
+            sh="شمال",
+            quantity="20",
+            shar_atjah="جار",
+            number_strate="",
+        )
+        data = {
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "1",
+            "form-MIN_NUM_FORMS": "0",
+            "form-MAX_NUM_FORMS": "1000",
+            "form-0-id": str(shift.pk),
+            "form-0-sh": "شمال",
+            "form-0-quantity": "abc",
+            "form-0-shar_atjah": "جار",
+            "form-0-type_street": "",
+            "form-0-width_street": "",
+            "form-0-number_strate": "",
+        }
+        response = self.client.post(
+            reverse("masha:edit_form_shifts_nah", args=[self.own_shifts_form.id]),
+            data,
+        )
+        self.assertEqual(response.status_code, 200)
+        shift.refresh_from_db()
+        self.assertEqual(shift.quantity, "20")
+        self.own_shifts_report.refresh_from_db()
+        self.assertTrue(self.own_shifts_report.rafth_adarah_generl)
+
     def test_staff_engineer_without_directorate_cannot_search_or_edit(self):
         """مهندس is_staff بلا مديرية مربوطة لا يتجاوز مديريته (لا توجد له أصلاً)."""
         staff_engineer = self._make_engineer("eng-staff", None, is_staff=True)

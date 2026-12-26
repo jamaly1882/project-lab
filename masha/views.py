@@ -26,6 +26,7 @@ from .scoping import (
     filter_forms,
     filter_forms_for_edit,
     filter_reports,
+    filter_reports_for_edit,
     get_user_mahfth,
     get_user_role,
     is_area_manager,
@@ -5003,7 +5004,7 @@ def show_report_nah_by_manager(request):
     return render(request,'masha/print_report_mashi_report_nah.html',context)
 @mahfth_screen_required
 def show_report_nah_by_manager_rafth(request):
-    print_report_x= filter_reports(report_masahi.objects.filter(rafth_adarah_generl=True), request.user)
+    print_report_x= filter_reports_for_edit(report_masahi.objects.filter(rafth_adarah_generl=True), request.user)
     context={'print_report_x':print_report_x} 
     return render(request,'masha/show_report_nah_by_manager_rafth.html',context)
 @mahfth_screen_required
@@ -5957,7 +5958,6 @@ def edit_form_shifts_nah(request,id):
         if not mas:
             messages.error(request, "لا يمكن التعديل على هذا السجل لأن التقرير تم اعتماده أو ترحيله سابقاً.")
             return redirect('masha:serch_data_report_mashi_to_update')
-        flas = mas.id
         ShiftFormSet = modelformset_factory(Shift_form_hadod,form=Shift_form_hadodForm,extra=0 )
         queryset = Shift_form_hadod.objects.filter(form=form_obj, report_masahi=mas)
         if request.method == 'POST':
@@ -5974,12 +5974,16 @@ def edit_form_shifts_nah(request,id):
                 mm = form_obj.get_street
                 if aa is not None and mm is not None:
                     Form.objects.filter(id=form_obj.id).update(erea_asqt=aa,width_street_big=mm)
-                    messages.success(request, "تم حفظ التعديلات بنجاح ✅")
-                    report = scoped_report_or_404(request, flas)
-                    report.rafth_adarah_generl=False
-                    report.save()
+                messages.success(request, "تم حفظ التعديلات بنجاح ✅")
+                # التقرير (mas) مربوط بالطلب الذي تحققنا من مديريته أعلاه
+                # (scoped_form_for_edit_or_404)، فيُحدَّث مباشرة هنا حتى لا
+                # يُحجب مهندس المديرية نفسها المربوط بمدينته اسماً فقط عن
+                # إتمام الحفظ بجلب التقرير عبر نطاق التقارير العام.
+                mas.rafth_adarah_generl = False
+                mas.save()
 
-                    return redirect('masha:show_astmrat')
+                return redirect('masha:show_astmrat')
+            return render(request, 'masha/adit_form_shift_update_nah.html', {'form_obj': form_obj, 'formset': formset})
         else:
                 formset = ShiftFormSet(queryset=queryset,form_kwargs={'form_instance': form_obj,'report_instance': mas})
                 return render(request, 'masha/adit_form_shift_update_nah.html', {'form_obj': form_obj,'formset': formset})
@@ -7343,4 +7347,3 @@ def enter_data_report_masahi_screen(request):
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_rafth=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,"num_unread_2":num_unread_2}
     return render(request,'masha/enter_data_report_masahi_screen.html',context)
-    
