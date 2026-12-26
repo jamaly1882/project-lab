@@ -1350,6 +1350,10 @@ class EngineerEditDirectoratePermissionTests(TestCase):
         self.assertIn(self.own_shifts_report.id, report_ids)
         self.assertNotIn(self.other_shifts_report.id, report_ids)
 
+        dashboard = self.client.get(reverse("masha:show_astmrat"))
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertEqual(dashboard.context["rafth_ald"], 2)
+
         response = self.client.get(
             reverse("masha:edit_form_shifts_nah", args=[self.own_shifts_form.id])
         )
@@ -1391,6 +1395,42 @@ class EngineerEditDirectoratePermissionTests(TestCase):
         self.assertEqual(shift.quantity, "25")
         self.own_shifts_report.refresh_from_db()
         self.assertFalse(self.own_shifts_report.rafth_adarah_generl)
+
+    def test_dimensions_search_marks_only_editable_forms(self):
+        """رابط تعديل الأبعاد يظهر فقط للطلب ذي التقرير المرفوض بسبب (1)."""
+        response = self.client.get(
+            reverse("masha:live_search_ajax_hadod_a"), {"q": "طلب"}
+        )
+        self.assertEqual(response.status_code, 200)
+        flags = {
+            item["id"]: item["can_edit_dimensions"]
+            for item in response.json()["results"]
+        }
+        self.assertTrue(flags[self.own_shifts_form.id])
+        self.assertFalse(flags[self.own_report_form.id])
+
+    def test_report_search_marks_only_editable_forms(self):
+        """رابط تعديل بيانات التقرير يظهر فقط للطلب في حالته المسموحة."""
+        response = self.client.get(
+            reverse("masha:live_search_ajax_report"), {"q": "طلب"}
+        )
+        self.assertEqual(response.status_code, 200)
+        flags = {
+            item["id"]: item["can_edit_report"]
+            for item in response.json()["results"]
+        }
+        self.assertTrue(flags[self.own_report_form.id])
+        self.assertFalse(flags[self.own_shifts_form.id])
+
+    def test_dashboard_autoloads_rejected_reports_and_counts_own(self):
+        """لوحة المهندس تحمل قائمة المرفوضة تلقائياً (لا تظهر فارغة بعد الحفظ)."""
+        response = self.client.get(reverse("masha:show_astmrat"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'loadContent(null, "/show_report_nah_by_manager_rafth")',
+        )
+        self.assertEqual(response.context["rafth_ald"], 2)
 
     def test_engineer_invalid_dimensions_post_rerenders_with_errors(self):
         """إدخال خاطئ في الأبعاد يعيد الصفحة بأخطائها بدل خطأ خادم."""

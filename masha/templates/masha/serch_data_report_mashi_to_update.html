@@ -111,6 +111,7 @@ window.addEventListener('popstate', function(event) {
 </head>
 <body>
 <div class="container">
+    {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}
     <h3 class="text-center mb-4">البحث اللحظي في الطلبات</h3>
 
     <input type="text" id="live_search" class="form-control mb-3" placeholder="ابحث بالاسم أو الرقم..." dir="rtl">
@@ -134,13 +135,6 @@ window.addEventListener('popstate', function(event) {
             <!-- تظهر النتائج هنا -->
         </tbody>
     </table>
-    {% if messages %}
-    {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}">
-            {{ message }}
-        </div>
-    {% endfor %}
-{% endif %}
 </div>
   <script src="{% static 'assets/js/jquery-3.6.0.min.js' %}"> </script>
 
@@ -163,7 +157,7 @@ $(document).ready(function(){
                           
 <td>
   ${item.img_document ? `<a href="${editUrlBase}${item.id}/" target="_blank">` : ''}
-  <a href="${editUrlBase}${item.id}/">تعديل</a>
+  ${item.can_edit_dimensions ? `<a href="${editUrlBase}${item.id}/">تعديل</a>` : 'غير متاح'}
 </td>
 
 
