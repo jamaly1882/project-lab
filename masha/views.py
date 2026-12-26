@@ -301,6 +301,31 @@ def report_rejected_by_head(report):
     return bool(report and report.rafth_adarah_generl_by_manager_mahfth)
 
 
+def report_data_editable_by(user, form_obj):
+    """هل يفتح طلبٌ ما شاشةَ تعديل بيانات التقرير لهذا المستخدم؟
+
+    مدير النظام دائماً. ومهندس المديرية فقط عندما يكون التقرير في حالته
+    المسموحة (مرفوض بسبب 2) وغير مرفوض نهائياً من رئيس القسم — مطابقة
+    لبوابة ``search_edit_form`` حتى لا يظهر رابط تعديل ميت يرتد بالمهندس
+    إلى صفحة بحث فارغة.
+    """
+    if is_global_mahfth_manager(user):
+        return True
+    mas = report_data_edit_gate_report(form_obj)
+    return bool(mas) and not report_rejected_by_head(mas)
+
+
+def dimensions_editable_report(form_obj):
+    """تقرير «تعديل الأبعاد» في حالته المسموحة: مرفوض بسبب (1)."""
+    return report_masahi.objects.filter(
+        name="مساحي",
+        form=form_obj,
+        tr_masah=True,
+        rafth_adarah_generl=True,
+        resone_id=1,
+    ).first()
+
+
 import folium
 from folium.plugins import FastMarkerCluster
 from folium.plugins import MiniMap
@@ -4072,7 +4097,7 @@ def screen_show_report(request):
 @mahfth_screen_required
 def show_astmrat(request):
     form=filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=True), request.user).count()
-    rafth_ald= filter_reports(report_masahi.objects.filter( rafth_adarah_generl=True), request.user).count()
+    rafth_ald= filter_reports_for_edit(report_masahi.objects.filter( rafth_adarah_generl=True), request.user).count()
     context={'form':form,'rafth_ald':rafth_ald}
     return render(request,'masha/show_astmrat.html',context)
 @user_passes_test(lambda u: u.is_superuser or u.has_perm('masha.add_shift_form_hadod'))
@@ -4426,6 +4451,7 @@ def live_search_ajax_hadod_a(request):
         for obj in matches:
             results.append({
                 "id": obj.id,
+                "can_edit_dimensions": bool(dimensions_editable_report(obj)),
                 "name": obj.name,
                 "typ_name": obj.typ.name if obj.typ else '',
                 "unit_name": obj.unit.name if obj.unit else '',
@@ -4475,6 +4501,7 @@ def live_search_ajax_report(request):
         for obj in matches:
             results.append({
                 "id": obj.id,
+                "can_edit_report": report_data_editable_by(request.user, obj),
                 "name": obj.name,
                 "typ_name": obj.typ.name if obj.typ else '',
                 "unit_name": obj.unit.name if obj.unit else '',
@@ -5953,8 +5980,7 @@ from django.forms import modelformset_factory
 def edit_form_shifts_nah(request,id):
         form_obj = scoped_form_for_edit_or_404(request, id)
         
-        res=Resone.objects.get(id=1)
-        mas = report_masahi.objects.filter(name="مساحي",form=form_obj,tr_masah=True,rafth_adarah_generl=True,resone=res).first()
+        mas = dimensions_editable_report(form_obj)
         if not mas:
             messages.error(request, "لا يمكن التعديل على هذا السجل لأن التقرير تم اعتماده أو ترحيله سابقاً.")
             return redirect('masha:serch_data_report_mashi_to_update')
