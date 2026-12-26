@@ -10,8 +10,8 @@ from django.urls import reverse
 
 from accounts.models import Profile
 from .models import (
-    Form, Mahfth, Location, Resone, Shift_form_hadod, Type_block, Type_kah,
-    Type_map, Type_natural, Type_seol, Unit, report_masahi,
+    AStmrah, Form, Mahfth, Location, Resone, Shift_form_hadod, Type_block,
+    Type_kah, Type_map, Type_natural, Type_seol, Unit, report_masahi, typ,
 )
 
 
@@ -1003,3 +1003,232 @@ class EngineerEditDirectoratePermissionTests(TestCase):
         ids = self._search_ids("masha:live_search_ajax_report")
         self.assertIn(self.own_report_form.id, ids)
         self.assertIn(self.other_report_form.id, ids)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class CoordinatorEditDirectoratePermissionTests(TestCase):
+    """تعديل بيانات الطلب للمنسق: مديرية الطلب نفسها مديرية المنسق فقط.
+
+    يغطي صفحتي منسق القسم:
+    * ``search_page_talb`` (استشارة): بحث ``live_search_ajax``، فتح
+      ``search_edit_form_talb``، وحفظ ``edit_form_talb``.
+    * ``serch_page_talb_bana`` (بناء/ترخيص): بحث ``live_search_ajax_bana``،
+      فتح ``search_edit_form_talb_bana``، وحفظ ``update_request``.
+    """
+
+    def setUp(self):
+        self.own_mahfth = Mahfth.objects.create(name="مديرية صنعاء")
+        self.other_mahfth = Mahfth.objects.create(name="مديرية عدن")
+        self.coordinator = self._make_coordinator("coord-own", self.own_mahfth)
+        self.typ_doc = typ.objects.create(name="وثيقة اختبار")
+        self.astmrah = AStmrah.objects.create(name="استمارة اختبار")
+
+        self.own_talb_form = self._make_form(
+            "طلب استشارة صنعاء", self.own_mahfth, "استشارة"
+        )
+        self.other_talb_form = self._make_form(
+            "طلب استشارة عدن", self.other_mahfth, "استشارة"
+        )
+        self.own_bana_form = self._make_form(
+            "طلب بناء صنعاء",
+            self.own_mahfth,
+            "اصدار تقرير مساحي بغرض الترخيص",
+        )
+        self.other_bana_form = self._make_form(
+            "طلب بناء عدن",
+            self.other_mahfth,
+            "اصدار تقرير مساحي بغرض الترخيص",
+        )
+
+        self.client.force_login(self.coordinator)
+
+    @staticmethod
+    def _make_coordinator(username, mahfth, is_staff=False):
+        user = User.objects.create_user(
+            username, password="pass12345", is_staff=is_staff
+        )
+        profile, _ = Profile.objects.get_or_create(user=user)
+        profile.role = "منسق قسم مساحة"
+        profile.mahfth = mahfth
+        profile.save()
+        return user
+
+    @staticmethod
+    def _make_form(name, mahfth, hidden_ansh_hdm):
+        return Form.objects.create(
+            name=name,
+            name_wk=name,
+            mahfth=mahfth,
+            hidden_ansh_hdm=hidden_ansh_hdm,
+            saft_sahb_talab="صاحب الطلب",
+            streat_name="",
+            content="",
+            resone_refth="",
+            typ_aqur="",
+            service_bana="",
+        )
+
+    def _search_ids(self, url_name):
+        response = self.client.get(reverse(url_name), {"q": "طلب"})
+        self.assertEqual(response.status_code, 200, url_name)
+        return {item["id"] for item in response.json()["results"]}
+
+    def test_talb_search_only_returns_own_directorate(self):
+        ids = self._search_ids("masha:live_search_ajax")
+        self.assertIn(self.own_talb_form.id, ids)
+        self.assertNotIn(self.other_talb_form.id, ids)
+
+    def test_bana_search_only_returns_own_directorate(self):
+        ids = self._search_ids("masha:live_search_ajax_bana")
+        self.assertIn(self.own_bana_form.id, ids)
+        self.assertNotIn(self.other_bana_form.id, ids)
+
+    def test_coordinator_cannot_open_other_directorate_talb_edit(self):
+        response = self.client.get(
+            reverse("masha:search_edit_form_talb", args=[self.other_talb_form.id])
+        )
+        self.assertEqual(response.status_code, 404)
+
+        response = self.client.get(
+            reverse("masha:search_edit_form_talb", args=[self.own_talb_form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_coordinator_cannot_open_other_directorate_bana_edit(self):
+        response = self.client.get(
+            reverse(
+                "masha:search_edit_form_talb_bana",
+                args=[self.other_bana_form.id],
+            )
+        )
+        self.assertEqual(response.status_code, 404)
+
+        response = self.client.get(
+            reverse(
+                "masha:search_edit_form_talb_bana", args=[self.own_bana_form.id]
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_coordinator_cannot_save_other_directorate_talb(self):
+        response = self.client.post(
+            reverse("masha:edit_form_talb", args=[self.other_talb_form.id]),
+            {
+                "card_id": "1",
+                "name": "اسم معدّل",
+                "phone": "1",
+                "typ": "وثيقة اختبار",
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+        self.other_talb_form.refresh_from_db()
+        self.assertEqual(self.other_talb_form.name, "طلب استشارة عدن")
+
+    def test_coordinator_can_save_talb_of_own_directorate(self):
+        response = self.client.post(
+            reverse("masha:edit_form_talb", args=[self.own_talb_form.id]),
+            {
+                "card_id": "123",
+                "name": "اسم معدّل",
+                "name_wk": "اسم معدّل",
+                "phone": "777000000",
+                "phone_wk": "",
+                "card_id_wk": "",
+                "ansh_hdm": "",
+                "vald_document": "",
+                "year": "",
+                "month_a": "",
+                "typ": "وثيقة اختبار",
+                "streat_name": "",
+                "streat_name_gr": "",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.own_talb_form.refresh_from_db()
+        self.assertEqual(self.own_talb_form.name, "اسم معدّل")
+
+    def test_coordinator_cannot_save_other_directorate_bana(self):
+        response = self.client.post(
+            reverse("masha:update_request", args=[self.other_bana_form.id]),
+            {
+                "list_form": "صاحب الطلب",
+                "ansh_hdm": "استمارة اختبار",
+                "type_document": "وثيقة اختبار",
+                "mderah": str(self.other_mahfth.id),
+                "card_id": "1",
+                "phone": "1",
+                "name": "اسم معدّل",
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+        self.other_bana_form.refresh_from_db()
+        self.assertEqual(self.other_bana_form.name, "طلب بناء عدن")
+
+    def test_coordinator_can_save_bana_of_own_directorate(self):
+        response = self.client.post(
+            reverse("masha:update_request", args=[self.own_bana_form.id]),
+            {
+                "list_form": "صاحب الطلب",
+                "ansh_hdm": "استمارة اختبار",
+                "type_document": "وثيقة اختبار",
+                "mderah": str(self.own_mahfth.id),
+                "card_id": "123",
+                "phone": "777000000",
+                "name": "اسم معدّل",
+                "streat_name": "",
+                "streat_name_gr": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.own_bana_form.refresh_from_db()
+        self.assertEqual(self.own_bana_form.name, "اسم معدّل")
+        self.assertEqual(self.own_bana_form.mahfth_id, self.own_mahfth.id)
+
+    def test_staff_coordinator_without_directorate_cannot_search_or_edit(self):
+        """منسق is_staff بلا مديرية مربوطة لا يتجاوز مديريته (لا توجد له أصلاً)."""
+        staff_coordinator = self._make_coordinator(
+            "coord-staff", None, is_staff=True
+        )
+        self.client.force_login(staff_coordinator)
+
+        for url_name in ("masha:live_search_ajax", "masha:live_search_ajax_bana"):
+            response = self.client.get(reverse(url_name), {"q": "طلب"})
+            self.assertEqual(response.status_code, 200, url_name)
+            self.assertEqual(response.json()["results"], [], url_name)
+
+        self.assertEqual(
+            self.client.get(
+                reverse(
+                    "masha:search_edit_form_talb", args=[self.own_talb_form.id]
+                )
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse(
+                    "masha:search_edit_form_talb_bana",
+                    args=[self.own_bana_form.id],
+                )
+            ).status_code,
+            404,
+        )
+        response = self.client.post(
+            reverse("masha:edit_form_talb", args=[self.own_talb_form.id]),
+            {"card_id": "1", "name": "x", "phone": "1", "typ": "وثيقة اختبار"},
+        )
+        self.assertEqual(response.status_code, 404)
+        self.own_talb_form.refresh_from_db()
+        self.assertEqual(self.own_talb_form.name, "طلب استشارة صنعاء")
+
+    def test_superuser_search_still_sees_all_directorates(self):
+        admin = User.objects.create_superuser(
+            "admin-coord", "admin@example.com", "pass12345"
+        )
+        self.client.force_login(admin)
+        talb_ids = self._search_ids("masha:live_search_ajax")
+        self.assertIn(self.own_talb_form.id, talb_ids)
+        self.assertIn(self.other_talb_form.id, talb_ids)
+        bana_ids = self._search_ids("masha:live_search_ajax_bana")
+        self.assertIn(self.own_bana_form.id, bana_ids)
+        self.assertIn(self.other_bana_form.id, bana_ids)
