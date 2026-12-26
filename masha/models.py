@@ -288,15 +288,15 @@ class Form(models.Model):
 	 	gr=0
 	 	for item in hasb:
 	 		if item.sh=="شمال":
-	 			shm+=float(item.quantity or 0)
+	 			shm+=float(item.quantity_total or 0)
 
 
 	 		elif item.sh=="جنوب":
-	 			jn+=float(item.quantity or 0)
+	 			jn+=float(item.quantity_total or 0)
 	 		elif item.sh=="شرق":
-	 			shr+=float(item.quantity or 0)
+	 			shr+=float(item.quantity_total or 0)
 	 		elif item.sh=="غرب":
-	 			gr+=float(item.quantity or 0)
+	 			gr+=float(item.quantity_total or 0)
 
 
 	 	total=((shm+jn)/2 )* ((shr+gr)/2)
@@ -309,7 +309,7 @@ class Form(models.Model):
 	 	total=0
 	 	for item in hasb:
 
-	 		total+=float(item.quantity)
+	 		total+=float(item.quantity_total)
 
 	 	return total
 	 @property
@@ -443,6 +443,7 @@ class Shift_form_hadod(models.Model):
 	form=models.ForeignKey(Form,null=True, blank=True,on_delete=models.CASCADE)
 	sh=models.TextField(default=0,blank=True, choices=CURRENCY_CHOICES_L)
 	quantity=models.TextField(default=0,blank=True)
+	quantity_fraction=models.TextField(default="",blank=True)
 	shar_atjah=models.TextField(null=True,blank=True, choices=CURRENCY_CHOICES_M)
 	true=models.CharField(max_length=15)
 	width_street = models.PositiveIntegerField(null=True, blank=True )  # ✅ 
@@ -456,6 +457,39 @@ class Shift_form_hadod(models.Model):
 			("can_add_shift_form_hadod", "can_view_shift_form_hadod"),)
 	def __str__(self):
 	 	   return  str(self.form)
+
+	def quantity_parts(self):
+		"""تقسيم البُعد إلى جزأيه: الصحيح والكسر (بعد البوينت).
+
+		السجلات القديمة قد تحفظ البُعد كاملاً في quantity مثل "20.25" دون
+		حقل كسر مستقل، فتُشتق الأجزاء من النص نفسه للتوافق معها.
+		"""
+		qty = (self.quantity or "").strip()
+		fraction = (self.quantity_fraction or "").strip()
+		if fraction:
+			return qty.split(".")[0], fraction
+		if "." in qty:
+			whole, _, frac = qty.partition(".")
+			return whole, frac
+		return qty, ""
+
+	@property
+	def quantity_whole(self):
+		"""جزء البُعد الصحيح (قبل البوينت)."""
+		return self.quantity_parts()[0]
+
+	@property
+	def quantity_fraction_part(self):
+		"""جزء الكسر (بعد البوينت) أو "" عند عدم وجوده."""
+		return self.quantity_parts()[1]
+
+	@property
+	def quantity_total(self):
+		"""البُعد كاملاً بالبوينت: الصحيح + الكسر (مثل "20.25" أو "20")."""
+		whole, fraction = self.quantity_parts()
+		if whole and fraction:
+			return f"{whole}.{fraction}"
+		return whole
 # Create your models here.
 class Mahther_line(models.Model):
 	 eng_1=models.CharField(max_length=30)
