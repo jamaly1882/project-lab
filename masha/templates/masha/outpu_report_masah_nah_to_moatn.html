@@ -309,6 +309,11 @@ th {
             {% endif %}
         </td>
     </tr>
+
+    <tr>
+        <td class="value-cell" colspan="3">نوع المخطط: {{ xx.type_block.name|default:"-" }}</td>
+        <td class="value-cell" colspan="3">حالة الأرض: {% if masah.opnine_eng and masah.opnine_eng != "0" %}{{ masah.opnine_eng }}{% else %}-{% endif %}</td>
+    </tr>
 </table>
 
 <div class="section-gap"></div>
