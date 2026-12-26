@@ -508,6 +508,22 @@ class ShiftBoundaryScreenTests(TestCase):
             self.assertEqual(response.status_code, 400, map_type)
             self.assertFalse(Location.objects.filter(form=self.form).exists())
 
+    def test_astkmal_screen_requires_projection_type_before_boundaries(self):
+        """الضغط على رابط إدخال الحدود يتحقق أولاً أن نوع الإسقاط محدد."""
+        url = reverse("masha:astkmal_report_masah_nah", args=[self.form.pk])
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "a[href*=\"/add_locatios_shift_to_report_masah/\"]",
+        )
+        self.assertContains(
+            response,
+            "يرجى تحديد نوع الإسقاط أولاً قبل إدخال الحدود",
+        )
+
     def test_report_screen_marks_all_six_coordinate_cells_required(self):
         url = reverse("masha:astkmal_report_masah_nah", args=[self.form.pk])
 
@@ -913,7 +929,8 @@ class ShiftBoundaryScreenTests(TestCase):
             },
         )
         self.assertIn(">الكسر<", html)
-        self.assertIn(">الجمع<", html)
+        self.assertIn(">البعد النهائي<", html)
+        self.assertNotIn(">الجمع<", html)
         self.assertIn("<td>20</td>", html)
         self.assertIn("<td>25</td>", html)
         self.assertIn("<td>20.25</td>", html)
@@ -1196,6 +1213,59 @@ class EngineerEditDirectoratePermissionTests(TestCase):
         )
         self.other_shifts_report.refresh_from_db()
         self.assertTrue(self.other_shifts_report.rafth_adarah_generl)
+
+    def test_engineer_cannot_open_or_save_report_data_after_head_rejection(self):
+        """بعد رفض رئيس القسم: مهندس المديرية لا يفتح ولا يحفظ بيانات التقرير."""
+        report = report_masahi.objects.get(form=self.own_report_form)
+        report.rafth_adarah_generl_by_manager_mahfth = True
+        report.save()
+
+        response = self.client.get(
+            reverse("masha:search_edit_form", args=[self.own_report_form.id])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("masha:search_page"))
+
+        response = self.client.post(
+            reverse("masha:edit_report_ajax", args=[self.own_report_form.id]),
+            {"name": "اسم معدّل"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.own_report_form.refresh_from_db()
+        self.assertEqual(self.own_report_form.name, "طلب تقرير صنعاء")
+
+    def test_system_manager_can_fully_edit_report_data_after_head_rejection(self):
+        """مدير النظام يرى شاشة تعديل بيانات التقرير كاملة ويحفظ بعد الرفض."""
+        report = report_masahi.objects.get(form=self.own_report_form)
+        report.rafth_adarah_generl_by_manager_mahfth = True
+        report.save()
+        admin = User.objects.create_superuser(
+            "admin-head-rejected", "admin@example.com", "pass12345"
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(
+            reverse("masha:search_edit_form", args=[self.own_report_form.id])
+        )
+        self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            reverse("masha:edit_report_ajax", args=[self.own_report_form.id]),
+            {"name": "تعديل مدير النظام"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.own_report_form.refresh_from_db()
+        self.assertEqual(self.own_report_form.name, "تعديل مدير النظام")
+
+    def test_engineer_can_save_report_data_in_allowed_rejection_state(self):
+        """الحالة المسموحة العادية (رفض بسبب بيانات التقرير): الحفظ يعمل."""
+        response = self.client.post(
+            reverse("masha:edit_report_ajax", args=[self.own_report_form.id]),
+            {"name": "اسم معدّل"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.own_report_form.refresh_from_db()
+        self.assertEqual(self.own_report_form.name, "اسم معدّل")
 
     def test_engineer_can_save_dimensions_of_own_directorate(self):
         shift = Shift_form_hadod.objects.create(
