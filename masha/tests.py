@@ -908,6 +908,26 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertEqual(north.quantity_fraction, "25")
         self.assertEqual(north.quantity_total, "21.25")
 
+    def test_report_shows_plan_type_and_land_status_row(self):
+        """صف نوع المخطط (نوع البلوك) وحالة الأرض (رأي المهندس) في التقرير."""
+        block = Type_block.objects.create(name="بلوك سكني")
+        self.form.type_block = block
+        self.form.save()
+        report = report_masahi.objects.create(
+            name="مساحي",
+            form=self.form,
+            opnine_eng="الأرض سليمة وقابلة للبناء",
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+
+        html = render_to_string(
+            "masha/outpu_report_masah_nah_to_moatn.html",
+            {"xx": self.form, "masah": report},
+        )
+
+        self.assertIn("نوع المخطط: بلوك سكني", html)
+        self.assertIn("حالة الأرض: الأرض سليمة وقابلة للبناء", html)
+
     def test_report_shows_dimension_fraction_and_total_columns(self):
         """التقرير يعرض الأبعاد والكسر والجمع في أعمدة منفصلة."""
         html = render_to_string(
