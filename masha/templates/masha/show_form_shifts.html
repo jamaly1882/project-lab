@@ -25,6 +25,7 @@
             <th>عرض الشارع</th>
             <th>الحدود</th>
             <th>الأبعاد حسب الإسقاط</th>
+            <th>الكسر</th>
             <th>الاتجاه</th>
         </tr>
     </thead>
@@ -36,6 +37,7 @@
             <td>{{ form.width_street }}</td>
             <td>{{ form.shar_atjah }}</td>
             <td>{{ form.quantity }}</td>
+            <td>{{ form.quantity_fraction }}{{ form.quantity_fraction.errors }}</td>
             <td>{{ form.sh }}</td>
         </tr>
         {% endfor %}

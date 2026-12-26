@@ -324,12 +324,14 @@ th {
 
 <table dir="rtl">
     <colgroup>
-        <col style="width:15%;">
-        <col style="width:21%;">
-        <col style="width:33%;">
-        <col style="width:10%;">
-        <col style="width:10%;">
+        <col style="width:12%;">
+        <col style="width:16%;">
         <col style="width:11%;">
+        <col style="width:9%;">
+        <col style="width:13%;">
+        <col style="width:11%;">
+        <col style="width:11%;">
+        <col style="width:17%;">
     </colgroup>
 
     <tr class="table-head">
@@ -340,6 +342,8 @@ th {
             <br>
             حسب الإسقاط
         </td>
+        <td class="label-cell">الكسر</td>
+        <td class="label-cell">الجمع</td>
         <td class="label-cell">عرض الشارع</td>
         <td class="label-cell">رقم الشارع</td>
         <td class="label-cell">نوع الشارع</td>
@@ -349,7 +353,9 @@ th {
     <tr>
         <td>{{ i.sh|default:"-" }}</td>
         <td>{{ i.shar_atjah|default:"-" }}</td>
-        <td>{{ i.quantity|default:"-" }}</td>
+        <td>{{ i.quantity_whole|default:"-" }}</td>
+        <td>{{ i.quantity_fraction_part|default:"-" }}</td>
+        <td>{{ i.quantity_total|default:"-" }}</td>
         <td>
             {% if i.width_street is not None %}
                 {{ i.width_street }}
@@ -362,6 +368,8 @@ th {
     </tr>
     {% empty %}
     <tr>
+        <td>-</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>

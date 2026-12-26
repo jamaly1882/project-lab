@@ -763,6 +763,163 @@ class ShiftBoundaryScreenTests(TestCase):
             Shift_form_hadod.objects.filter(form=self.form).count(), 4
         )
 
+    def test_fraction_saved_in_following_cell_and_area_uses_total(self):
+        """الكسر في الخانة التي تلي البُعد، والمساحة تُحسب من الجمع الكامل."""
+        data = self._post_data(
+            [
+                dict(self._row("شمال", "20"), quantity_fraction="25"),
+                dict(self._row("جنوب", "19"), quantity_fraction="75"),
+                dict(self._row("شرق", "30"), quantity_fraction="50"),
+                dict(self._row("غرب", "29"), quantity_fraction="50"),
+            ]
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        north = Shift_form_hadod.objects.get(form=self.form, sh="شمال")
+        self.assertEqual(north.quantity, "20")
+        self.assertEqual(north.quantity_fraction, "25")
+        self.assertEqual(north.quantity_total, "20.25")
+        self.form.refresh_from_db()
+        # ((20.25+19.75)/2) × ((30.50+29.50)/2) = 20 × 30
+        self.assertEqual(float(self.form.erea_asqt), 600.0)
+
+    def test_dimension_without_fraction_stays_as_before(self):
+        """البُعد بلا كسر: الجمع يساوي البُعد نفسه كما كان سابقاً."""
+        data = self._post_data(
+            [
+                dict(self._row("شمال", "20"), quantity_fraction=""),
+                dict(self._row("جنوب", "20"), quantity_fraction=""),
+                dict(self._row("شرق", "30"), quantity_fraction=""),
+                dict(self._row("غرب", "30"), quantity_fraction=""),
+            ]
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        north = Shift_form_hadod.objects.get(form=self.form, sh="شمال")
+        self.assertEqual(north.quantity_total, "20")
+        self.assertEqual(north.quantity_fraction_part, "")
+        self.form.refresh_from_db()
+        self.assertEqual(float(self.form.erea_asqt), 600.0)
+
+    def test_fraction_must_be_digits_only(self):
+        data = self._post_data(
+            [
+                dict(self._row("شمال", "20"), quantity_fraction="2a"),
+                self._row("جنوب", "20"),
+                self._row("شرق", "30"),
+                self._row("غرب", "30"),
+            ]
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            any(
+                form.errors.get("quantity_fraction")
+                for form in response.context["formset"].forms
+            )
+        )
+        self.assertEqual(
+            Shift_form_hadod.objects.filter(form=self.form).count(), 0
+        )
+
+    def test_existing_whole_and_fraction_prefill_following_cells(self):
+        """المحفوظ (20 + كسر 25) والقديم ("20.25") يُعرضان مقسومين للخانتين."""
+        report = report_masahi.objects.create(
+            name="مساحي",
+            form=self.form,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+        Shift_form_hadod.objects.create(
+            form=self.form,
+            report_masahi=report,
+            sh="شمال",
+            quantity="20.25",
+            shar_atjah="جار",
+            number_strate="",
+        )
+        Shift_form_hadod.objects.create(
+            form=self.form,
+            report_masahi=report,
+            sh="جنوب",
+            quantity="30",
+            quantity_fraction="50",
+            shar_atjah="جار",
+            number_strate="",
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        forms = response.context["formset"].forms
+        self.assertEqual(forms[0].initial["quantity"], "20")
+        self.assertEqual(forms[0].initial["quantity_fraction"], "25")
+        self.assertEqual(forms[1].initial["quantity"], "30")
+        self.assertEqual(forms[1].initial["quantity_fraction"], "50")
+
+    def test_edit_without_fraction_field_preserves_saved_fraction(self):
+        """قالب لا يعرض خانة الكسر لا يفقد كسر السجل المحفوظ عند الحفظ."""
+        report = report_masahi.objects.create(
+            name="مساحي",
+            form=self.form,
+            kml_file=SimpleUploadedFile("report.kml", b"<kml/>"),
+        )
+        north = Shift_form_hadod.objects.create(
+            form=self.form,
+            report_masahi=report,
+            sh="شمال",
+            quantity="20",
+            quantity_fraction="25",
+            shar_atjah="جار",
+            number_strate="",
+        )
+        data = self._post_data(
+            [
+                dict(self._row("شمال", "21"), id=north.pk),
+                self._row("جنوب", "20"),
+                self._row("شرق", "30"),
+                self._row("غرب", "30"),
+            ],
+            initial_forms=1,
+        )
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, 302)
+        north.refresh_from_db()
+        self.assertEqual(north.quantity, "21")
+        self.assertEqual(north.quantity_fraction, "25")
+        self.assertEqual(north.quantity_total, "21.25")
+
+    def test_report_shows_dimension_fraction_and_total_columns(self):
+        """التقرير يعرض الأبعاد والكسر والجمع في أعمدة منفصلة."""
+        html = render_to_string(
+            "masha/outpu_report_masah_nah_to_moatn.html",
+            {
+                "f": [
+                    Shift_form_hadod(
+                        sh="شمال",
+                        quantity="20",
+                        quantity_fraction="25",
+                        shar_atjah="جار",
+                    ),
+                    Shift_form_hadod(
+                        sh="جنوب",
+                        quantity="30",
+                        shar_atjah="جار",
+                    ),
+                ]
+            },
+        )
+        self.assertIn(">الكسر<", html)
+        self.assertIn(">الجمع<", html)
+        self.assertIn("<td>20</td>", html)
+        self.assertIn("<td>25</td>", html)
+        self.assertIn("<td>20.25</td>", html)
+        # بُعد بلا كسر: جمعه هو البُعد نفسه.
+        self.assertIn("<td>30</td>", html)
+
     def test_cannot_open_screen_of_another_mahfth(self):
         other = Mahfth.objects.create(name="مديرية ثانية")
         other_form = Form.objects.create(

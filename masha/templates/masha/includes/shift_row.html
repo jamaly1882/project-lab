@@ -15,6 +15,10 @@
         {{ form.quantity }}
         {% for error in form.quantity.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
     </td>
+    <td class="col-quantity-fraction">
+        {{ form.quantity_fraction }}
+        {% for error in form.quantity_fraction.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
+    </td>
     <td class="col-boundary">
         {{ form.shar_atjah }}
         {% for error in form.shar_atjah.errors %}<div class="text-danger"><small>{{ error }}</small></div>{% endfor %}
