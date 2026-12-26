@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from accounts.models import Profile
+from accounts.models import City, Profile
 from .models import (
     AStmrah, Form, Mahfth, Location, Resone, Shift_form_hadod, Type_block,
     Type_kah, Type_map, Type_natural, Type_seol, Unit, report_masahi, typ,
@@ -1526,6 +1526,58 @@ class CoordinatorEditDirectoratePermissionTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.other_bana_form.refresh_from_db()
         self.assertEqual(self.other_bana_form.name, "طلب بناء عدن")
+
+    def test_coordinator_linked_by_city_name_can_edit_own_directorate_bana(self):
+        """منسق مديريته مربوطة بالمدينة اسماً فقط يعدّل طلبات مديريته نفسها.
+
+        سابقاً كان الربط المباشر (FK) شرطاً وحيداً فلا تظهر صفحة التعديل
+        ولا نتائج البحث لهذا المنسق رغم تطابق الاسم، ولا يبقى إلا مدير النظام.
+        """
+        city_user = User.objects.create_user(
+            "coord-city", password="pass12345"
+        )
+        profile, _ = Profile.objects.get_or_create(user=city_user)
+        profile.role = "منسق قسم مساحة"
+        profile.mahfth = None
+        profile.city = City.objects.create(city="صنعاء", phone_number="1")
+        profile.save()
+        self.client.force_login(city_user)
+
+        ids = self._search_ids("masha:live_search_ajax_bana")
+        self.assertIn(self.own_bana_form.id, ids)
+        self.assertNotIn(self.other_bana_form.id, ids)
+
+        response = self.client.get(
+            reverse(
+                "masha:search_edit_form_talb_bana", args=[self.own_bana_form.id]
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+        response = self.client.get(
+            reverse(
+                "masha:search_edit_form_talb_bana",
+                args=[self.other_bana_form.id],
+            )
+        )
+        self.assertEqual(response.status_code, 404)
+
+        response = self.client.post(
+            reverse("masha:update_request", args=[self.own_bana_form.id]),
+            {
+                "list_form": "صاحب الطلب",
+                "ansh_hdm": "استمارة اختبار",
+                "type_document": "وثيقة اختبار",
+                "mderah": str(self.own_mahfth.id),
+                "card_id": "123",
+                "phone": "777000000",
+                "name": "اسم معدّل بالمدينة",
+                "streat_name": "",
+                "streat_name_gr": "",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.own_bana_form.refresh_from_db()
+        self.assertEqual(self.own_bana_form.name, "اسم معدّل بالمدينة")
 
     def test_coordinator_can_save_bana_of_own_directorate(self):
         response = self.client.post(

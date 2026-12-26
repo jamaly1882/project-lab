@@ -187,6 +187,11 @@ def resolve_mahfth_for_user(user, mahfth_id):
             return None, "المديرية المحددة غير موجودة."
 
     if my_mahfth is None:
+        # لا ربط مباشر: يُقبل الربط بالاسم عبر مدينة المستخدم إذا طابقت
+        # اسم المديرية المطلوبة — حتى لا يُحجب مهندس المديرية نفسها عن التعديل.
+        requested = _get_mahfth_by_id(mahfth_id) if mahfth_id else None
+        if requested is not None and user_mahfth_matches(user, requested):
+            return requested, None
         return None, "لم يتم ربط حسابك بأي مديرية، راجع مدير النظام."
 
     return my_mahfth, None
@@ -240,20 +245,92 @@ def _can_edit_any_mahfth(user):
     )
 
 
+def _normalize_directorate_name(name):
+    """توحيد اسم المديرية لمقارنة الاسماء: تجريد «مديرية/مدينة» والمسافات."""
+    text = (name or "").strip()
+    for prefix in ("مديرية ", "مدينة ", "مديرية", "مدينة"):
+        if text.startswith(prefix):
+            text = text[len(prefix):].strip()
+            break
+    return text
+
+
+def _user_city_directorate_names(user):
+    """أسماء مديرية المستخدم من مدينة ملفه عندما لا يوجد ربط مباشر بها.
+
+    حسابات قديمة كثيرة مربوطة بمدينة نصية (City.city) دون ربط مباشر
+    بمديرية، فلا يظهر لها التعديل رغم أن اسم مدينتها هو اسم المديرية نفسها.
+    """
+    city = get_user_city(user)
+    raw = (getattr(city, "city", "") or "").strip() if city is not None else ""
+    if not raw:
+        return []
+    core = _normalize_directorate_name(raw)
+    names = {raw}
+    if core:
+        names.update({core, f"مديرية {core}", f"مدينة {core}"})
+    return list(names)
+
+
+def _form_directorate_name(form):
+    """اسم مديرية الطلب (المباشرة أو عبر الوحدة للبيانات القديمة)."""
+    if form is None:
+        return ""
+    mahfth = getattr(form, "mahfth", None) if getattr(form, "mahfth_id", None) else None
+    if mahfth is None and getattr(form, "unit_id", None):
+        unit = getattr(form, "unit", None)
+        mahfth = getattr(unit, "mahfth", None) if unit is not None else None
+    return (getattr(mahfth, "name", "") or "") if mahfth is not None else ""
+
+
+def _get_mahfth_by_id(mahfth_id):
+    """جلب مديرية بالمعرّف أو None عند عدم وجودها/خطأ في القيمة."""
+    from .models import Mahfth
+
+    try:
+        return Mahfth.objects.get(id=mahfth_id)
+    except (Mahfth.DoesNotExist, ValueError, TypeError):
+        return None
+
+
+def user_mahfth_matches(user, mahfth):
+    """هل المديرية المعطاة هي مديرية المستخدم نفسها؟
+
+    بالمعرّف عند وجود ربط مباشر، وإلا بمقارنة الاسم الموحّد مع اسم
+    مدينة المستخدم — لمهندس/منسق المديرية نفسه المربوط بالمدينة اسماً.
+    """
+    if user is None or not user.is_authenticated or mahfth is None:
+        return False
+    mine = get_user_mahfth(user)
+    if mine is not None:
+        return mine.id == mahfth.id
+    city_names = {
+        _normalize_directorate_name(name)
+        for name in _user_city_directorate_names(user)
+    }
+    return _normalize_directorate_name(getattr(mahfth, "name", "")) in city_names
+
+
 def user_can_edit_form(user, form):
     """صلاحية تعديل طلب بعينه: مديرية الطلب هي نفس مديرية المستخدم.
 
     تُستخدم في شاشات تعديل المهندس (الأبعاد وبيانات التقرير): لا يعدّل
     المهندس إلا طلبات مديريته، ومن لا مديرية مربوطة به لا يعدّل شيئاً.
+    عند غياب الربط المباشر بمديرية يُقبل تطابق الاسم مع مدينة المستخدم.
     """
     if form is None or user is None or not user.is_authenticated:
         return False
     if _can_edit_any_mahfth(user):
         return True
     mahfth = get_user_mahfth(user)
-    if mahfth is None:
-        return False
-    return form_directorate_id(form) == mahfth.id
+    if mahfth is not None:
+        return form_directorate_id(form) == mahfth.id
+    city_names = {
+        _normalize_directorate_name(name)
+        for name in _user_city_directorate_names(user)
+    }
+    form_name = _normalize_directorate_name(_form_directorate_name(form))
+    return bool(form_name) and form_name in city_names
 
 
 def filter_forms_for_edit(queryset, user):
@@ -268,10 +345,19 @@ def filter_forms_for_edit(queryset, user):
         return queryset
 
     mahfth = get_user_mahfth(user)
-    if mahfth is None:
-        return queryset.none()
-
-    scope_filter = Q(mahfth=mahfth) | Q(mahfth__isnull=True, unit__mahfth=mahfth)
+    if mahfth is not None:
+        scope_filter = Q(mahfth=mahfth) | Q(
+            mahfth__isnull=True, unit__mahfth=mahfth
+        )
+    else:
+        # لا ربط مباشر بمديرية: تُطابَق مديرية الطلب باسم مدينة المستخدم
+        # حتى يظهر التعديل لمهندس/منسق المديرية نفسها ولا يبقى لمدير النظام وحده.
+        names = _user_city_directorate_names(user)
+        if not names:
+            return queryset.none()
+        scope_filter = Q(mahfth__name__in=names) | Q(
+            mahfth__isnull=True, unit__mahfth__name__in=names
+        )
 
     if queryset.query.is_sliced:
         low = queryset.query.low_mark
