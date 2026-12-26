@@ -49,6 +49,15 @@ class Shift_form_hadodForm(forms.ModelForm):
         required=True,
     )
     quantity = forms.CharField(label='الأبعاد حسب الإسقاط', required=True)
+    # خانة الكسر: تُدخل في الخانة التي تلي البُعد مباشرةً (ما بعد البوينت)،
+    # وهي اختيارية — البُعد بلا كسر يُحفظ كما هو.
+    quantity_fraction = forms.CharField(
+        label='الكسر',
+        required=False,
+        widget=forms.TextInput(
+            attrs={'inputmode': 'numeric', 'dir': 'ltr', 'placeholder': 'الكسر'}
+        ),
+    )
     shar_atjah = forms.ChoiceField(
         label='الحدود',
         choices=CURRENCY_CHOICES_M,
@@ -69,7 +78,7 @@ class Shift_form_hadodForm(forms.ModelForm):
 
     class Meta:
         model = Shift_form_hadod
-        fields = ['number_strate', 'type_street', 'width_street', 'shar_atjah', 'quantity', 'sh']
+        fields = ['number_strate', 'type_street', 'width_street', 'shar_atjah', 'quantity', 'quantity_fraction', 'sh']
 
     def __init__(self, *args, **kwargs):
         self.form_instance = kwargs.pop('form_instance', None)
@@ -81,7 +90,13 @@ class Shift_form_hadodForm(forms.ModelForm):
         direction = self.initial.get('sh') or getattr(self.instance, 'sh', '')
         if fixed_direction and direction and direction in dict(CURRENCY_CHOICES_L):
             self.fields['sh'].choices = [(direction, direction)]
-        for name in ('sh', 'quantity', 'shar_atjah'):
+        # البُعد القديم المحفوظ كنص كامل مثل "20.25" يُقسّم بين خانة البُعد
+        # وخانة الكسر التي تليها عند العرض.
+        if self.instance and self.instance.pk:
+            whole, fraction = self.instance.quantity_parts()
+            self.initial['quantity'] = whole
+            self.initial['quantity_fraction'] = fraction
+        for name in ('sh', 'quantity', 'quantity_fraction', 'shar_atjah'):
             self.fields[name].widget.attrs.setdefault('class', 'form-control')
         self.update_street_fields()
 
@@ -112,6 +127,39 @@ class Shift_form_hadodForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+
+        # ───── تقسيم البُعد وكسره ─────
+        # خانة البُعد تحفظ الصحيح، وخانة الكسر التي تليها تحفظ ما بعد البوينت،
+        # وتُحسب القيمة الكاملة (الجمع) في النموذج من جزأيه معاً.
+        quantity_value = (cleaned_data.get('quantity') or '').strip()
+        if (
+            self.add_prefix('quantity_fraction') not in self.data
+            and self.instance
+            and self.instance.pk
+        ):
+            # قالب لا يعرض خانة الكسر: لا تُفقد كسر السجل المحفوظ عند الحفظ.
+            _, fraction_value = self.instance.quantity_parts()
+        else:
+            fraction_value = (
+                cleaned_data.get('quantity_fraction') or ''
+            ).strip()
+        if '.' in quantity_value:
+            quantity_value, _, dotted_fraction = quantity_value.partition('.')
+            if not fraction_value:
+                fraction_value = dotted_fraction
+        cleaned_data['quantity'] = quantity_value
+        cleaned_data['quantity_fraction'] = fraction_value
+        if quantity_value and not quantity_value.isdigit():
+            self.add_error(
+                'quantity',
+                'البُعد يجب أن يكون رقماً صحيحاً (الجزء قبل البوينت).',
+            )
+        if fraction_value and not fraction_value.isdigit():
+            self.add_error(
+                'quantity_fraction',
+                'الكسر يجب أن يكون أرقاماً فقط (الجزء بعد البوينت).',
+            )
+
         shar = cleaned_data.get('shar_atjah')
         width = cleaned_data.get('width_street')
         number_strate = cleaned_data.get('number_strate')
