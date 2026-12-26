@@ -32,6 +32,7 @@ from .scoping import (
     is_global_mahfth_manager,
     resolve_mahfth_for_user,
     role_home_url_name,
+    user_mahfth_matches,
     visible_mahfth_list,
 )
 from django.contrib import messages
@@ -4179,7 +4180,7 @@ def edit_report_ajax(request,id):
 
             mah=Mahfth.objects.get(id=hid_mah) if hid_mah else None
             user_mahfth = get_user_mahfth(request.user)
-            if mah and not is_global_mahfth_manager(request.user) and (user_mahfth is None or mah.id != user_mahfth.id):
+            if mah and not is_global_mahfth_manager(request.user) and not user_mahfth_matches(request.user, mah):
                 return JsonResponse({"error": "مديرية غير مسموح بها"}, status=403)
         except Exception as e:
             return JsonResponse({"error": f"Related object error: {str(e)}"}, status=400)
