@@ -204,6 +204,85 @@ def get_user_city(user):
     return getattr(profile, "city", None)
 
 
+def form_directorate_id(form):
+    """معرّف مديرية الطلب (Form.mahfth).
+
+    للبيانات القديمة التي لا تحمل مديرية مباشرة على الطلب، تُستخدم مديرية
+    الوحدة المرتبطة به كبديل — تماماً كما في ``filter_forms``. عندما لا توجد
+    مديرية بأيٍّ من الطريقين يُرجَع None فلا يطابق أي مهندس.
+    """
+    if form is None:
+        return None
+    if getattr(form, "mahfth_id", None):
+        return form.mahfth_id
+    if getattr(form, "unit_id", None):
+        unit = getattr(form, "unit", None)
+        return getattr(unit, "mahfth_id", None) if unit is not None else None
+    return None
+
+
+def _can_edit_any_mahfth(user):
+    """هل يمكن للمستخدم تعديل طلبات أي مديرية (لا مديريته فقط)؟
+
+    مدير النظام ومدير إدارة المساحة عامّان على النظام كله. أما حساب الموظف
+    (is_staff) الذي لا مديرية مربوطة به فعامّ فقط عندما لا يحمل دوراً من
+    أدوار الأقسام؛ فصاحب الدور (مهندس/رئيس/منسق) مقيّد بمديريته دائماً ولا
+    يستفيد من استثناء «الموظف بلا مديرية» الذي تتمتع به الحسابات القديمة.
+    """
+    if user is None or not user.is_authenticated:
+        return False
+    if user.is_superuser or is_area_manager(user):
+        return True
+    return bool(
+        user.is_staff
+        and not get_user_role(user)
+        and get_user_mahfth(user) is None
+    )
+
+
+def user_can_edit_form(user, form):
+    """صلاحية تعديل طلب بعينه: مديرية الطلب هي نفس مديرية المستخدم.
+
+    تُستخدم في شاشات تعديل المهندس (الأبعاد وبيانات التقرير): لا يعدّل
+    المهندس إلا طلبات مديريته، ومن لا مديرية مربوطة به لا يعدّل شيئاً.
+    """
+    if form is None or user is None or not user.is_authenticated:
+        return False
+    if _can_edit_any_mahfth(user):
+        return True
+    mahfth = get_user_mahfth(user)
+    if mahfth is None:
+        return False
+    return form_directorate_id(form) == mahfth.id
+
+
+def filter_forms_for_edit(queryset, user):
+    """تقييد نتائج البحث في شاشات التعديل بمديرية المستخدم نفسها.
+
+    يشبه ``filter_forms`` إلا أن حسابات الأدوار (ومنها المهندس) لا تتجاوز
+    مديريتها حتى لو كانت is_staff بلا مديرية مربوطة — عندها لا تظهر نتائج.
+    """
+    if user is None or not user.is_authenticated:
+        return queryset.none()
+    if _can_edit_any_mahfth(user):
+        return queryset
+
+    mahfth = get_user_mahfth(user)
+    if mahfth is None:
+        return queryset.none()
+
+    scope_filter = Q(mahfth=mahfth) | Q(mahfth__isnull=True, unit__mahfth=mahfth)
+
+    if queryset.query.is_sliced:
+        low = queryset.query.low_mark
+        high = queryset.query.high_mark
+        base = queryset.all()
+        base.query.clear_limits()
+        return base.filter(scope_filter)[low:high]
+
+    return queryset.filter(scope_filter)
+
+
 def get_user_city_name(user):
     """اسم مدينة المستخدم.
 

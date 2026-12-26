@@ -24,6 +24,7 @@ from .scoping import (
     ROLE_DEPARTMENT_HEAD,
     ROLE_SURVEY_ENGINEER,
     filter_forms,
+    filter_forms_for_edit,
     filter_reports,
     get_user_mahfth,
     get_user_role,
@@ -264,6 +265,17 @@ def scoped_form_or_404(request, form_id):
 def scoped_report_or_404(request, report_id):
     """لا تسمح بفتح أو تعديل تقرير مرتبط بمديرية أخرى."""
     return get_object_or_404(filter_reports(report_masahi.objects.all(), request.user), id=report_id)
+
+
+def scoped_form_for_edit_or_404(request, form_id):
+    """فتح/حفظ تعديلات المهندس (الأبعاد وبيانات التقرير) للمديرية نفسها فقط.
+
+    الطلب الذي مديريته غير مديرية المستخدم (أو مستخدم لا مديرية له) يعيد
+    404 كما لو لم يوجد، فلا يمكن تعديله بتغيير رقم الرابط أو بإرسال مباشر.
+    """
+    return get_object_or_404(
+        filter_forms_for_edit(Form.objects.all(), request.user), id=form_id
+    )
 
 import folium
 from folium.plugins import FastMarkerCluster
@@ -3930,7 +3942,7 @@ def search_edit_form_talb_bana(request,id):
     saf = Safah.objects.all()
     mah = visible_mahfth_list(request.user)
     astmrah =AStmrah.objects.all()
-    ass = scoped_form_or_404(request, id)
+    ass = scoped_form_for_edit_or_404(request, id)
     val = Vald_doc.objects.all()
     val_m = Vald_tharb.objects.all()
     zz = request.user
@@ -3953,7 +3965,7 @@ def search_edit_form_talb_bana(request,id):
 
 @mahfth_screen_required
 def update_request(request, id):
-    ass = scoped_form_or_404(request, id)
+    ass = scoped_form_for_edit_or_404(request, id)
 
     if request.method == "POST":
         # العلاقات
@@ -4112,7 +4124,7 @@ def edit_report_ajax(request,id):
 
         # ───── جلب الكائنات المرتبطة بأمان ─────
         try:
-            form_obj = scoped_form_or_404(request, id)
+            form_obj = scoped_form_for_edit_or_404(request, id)
             report=filter_reports(report_masahi.objects.filter(form=form_obj,tr_masah=True,rafth_adarah_generl=False), request.user)
 
         except Form.DoesNotExist:
@@ -4243,7 +4255,7 @@ def get_units_by_mderah(request):
 @user_passes_test(lambda u: u.is_superuser or u.has_perm('masha.add_shift_form_hadod'))
 @mahfth_screen_required
 def search_edit_form(request, id):
-    form_obj = scoped_form_or_404(request, id)
+    form_obj = scoped_form_for_edit_or_404(request, id)
     res=Resone.objects.get(id=2)
     mas = report_masahi.objects.filter(name="مساحي",form=form_obj,tr_masah=True,rafth_adarah_generl=True,resone=res).first()
     if not mas:
@@ -4273,7 +4285,7 @@ def search_edit_form_talb(request, id):
     saf = Safah.objects.all()
     val = Vald_doc.objects.all()
     val_m = Vald_tharb.objects.all()
-    ass = scoped_form_or_404(request, id)
+    ass = scoped_form_for_edit_or_404(request, id)
     form_a = ass
     zz = request.user
 
@@ -4297,7 +4309,7 @@ def search_edit_form_talb(request, id):
 @mahfth_screen_required
 def edit_form_talb(request, id):
     if request.method == "POST":
-        ass = scoped_form_or_404(request, id)
+        ass = scoped_form_for_edit_or_404(request, id)
         errors = {}
 
         # التحقق من الحقول المطلوبة
@@ -4358,7 +4370,7 @@ def live_search_ajax_hadod_a(request):
     results = []
 
     if query:
-        matches = filter_forms(Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query) | Q(id__icontains=query)
         ), request.user).order_by('-id')[:50]
 
@@ -4376,15 +4388,15 @@ def live_search_ajax_hadod_a(request):
 
     return JsonResponse({"results": results})
 
+@mahfth_screen_required
 def live_search_ajax(request):
     query = request.GET.get('q', '').strip()
     results = []
 
     if query:
-        matches = Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query,hidden_ansh_hdm="استشارة") | Q(id__icontains=query)
-        )[:50]  # الحد الأعلى للنتائج
-        matches = filter_forms(matches, request.user)
+        ), request.user)[:50]  # الحد الأعلى للنتائج
 
         for obj in matches:
             results.append({
@@ -4399,15 +4411,17 @@ def live_search_ajax(request):
             })
 
     return JsonResponse({"results": results})
+
+
+@mahfth_screen_required
 def live_search_ajax_report(request):
     query = request.GET.get('q', '').strip()
     results = []
 
     if query:
-        matches = Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query) | Q(id__icontains=query)
-        )[:50]  # الحد الأعلى للنتائج
-        matches = filter_forms(matches, request.user)
+        ), request.user)[:50]  # الحد الأعلى للنتائج
 
         for obj in matches:
             results.append({
@@ -4422,15 +4436,15 @@ def live_search_ajax_report(request):
             })
 
     return JsonResponse({"results": results})
+@mahfth_screen_required
 def live_search_ajax_bana(request):
     query = request.GET.get('q', '').strip()
     results = []
 
     if query:
-        matches = Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص") | Q(id__icontains=query)
-        )[:50]  # الحد الأعلى للنتائج
-        matches = filter_forms(matches, request.user)
+        ), request.user)[:50]  # الحد الأعلى للنتائج
 
         for obj in matches:
             results.append({
@@ -4448,7 +4462,7 @@ def live_search_ajax_bana(request):
 # صفحة تعديل البيانات
 @mahfth_screen_required
 def edit_form(request, id):
-    form_obj = scoped_form_or_404(request, id)
+    form_obj = scoped_form_for_edit_or_404(request, id)
 
     if request.method == 'POST':
         # تحديث البيانات مباشرة من request.POST
@@ -4510,7 +4524,7 @@ def add_abade_report_masahi(request, id):
         hid_seol = request.POST.get('hid_seol', '')
         hid_kah = request.POST.get('hid_kah', '')
         hid_nat = request.POST.get('hid_nat', '')
-        #erea_asqt = request.POST.get('e_11', '')
+        erea_asqt = (request.POST.get('erea_asqt', '') or '').strip()
         name = request.POST.get('name', '')
 
         # ───── استلام الملفات ─────
@@ -4530,11 +4544,13 @@ def add_abade_report_masahi(request, id):
             "northing_2": (request.POST.get("northing_2") or "").strip(),
             "northing_3": (request.POST.get("northing_3") or "").strip(),
         }
-        if hid_map_location in ("إحداثيات", "احدثيات"):
-            # أول خلية من الشرقيات وأول خلية من الشماليات إلزاميتان عند اختيار الإحداثيات، وبقية الخانات اختيارية.
-            if not coordinate_parts["easting_1"] or not coordinate_parts["northing_1"]:
+        # أنواع الإسقاط التي تتطلب إدخال خانات الشرق والشمال الست كاملة.
+        coordinate_map_types = ("معالم", "إحداثيات", "احدثيات", "صورة جوية")
+        if hid_map_location in coordinate_map_types:
+            # الخانات الست (3 خانات شرق + 3 خانات شمال) إلزامية كاملةً لأي نوع من هذه الأنواع.
+            if not all(coordinate_parts.values()):
                 return HttpResponse(
-                    "يجب إدخال أول خلية من الشرقيات وأول خلية من الشماليات عند اختيار الإحداثيات",
+                    "يجب إدخال جميع خانات الشرق (3 خانات) والشمال (3 خانات) عند اختيار معالم أو إحداثيات أو صورة جوية",
                     status=400,
                 )
             required_lengths = {
@@ -4543,15 +4559,23 @@ def add_abade_report_masahi(request, id):
             }
             for field_name, required_length in required_lengths.items():
                 value = coordinate_parts[field_name]
-                if value and (
+                if (
                     len(value) != required_length
                     or not value.isascii()
                     or not value.isdigit()
                 ):
                     return HttpResponse(
-                        f"Invalid {field_name}: expected {required_length} digits when provided",
+                        f"Invalid {field_name}: expected {required_length} digits",
                         status=400,
                     )
+
+        # ───── مساحة الأرض: محسوبة تلقائياً من الأبعاد، وقابلة للتعديل هنا ─────
+        # عند إرسال قيمة يجب أن تكون رقماً؛ وبدونها تُحفظ القيمة المحسوبة حالياً كما هي.
+        if erea_asqt:
+            try:
+                float(erea_asqt)
+            except ValueError:
+                return HttpResponse("مساحة الأرض يجب أن تكون رقماً", status=400)
 
         # ───── جلب الكائنات المرتبطة ─────
         try:
@@ -4568,7 +4592,9 @@ def add_abade_report_masahi(request, id):
 
         # ───── تحديث نموذج Form ─────
         form_obj.tr_masah = ss
-        #form_obj.erea_asqt = erea_asqt
+        if erea_asqt:
+            # القيمة المعدّلة في الشاشة تتجاوز القيمة المحسوبة تلقائياً من الأبعاد.
+            form_obj.erea_asqt = erea_asqt
         form_obj.unit = unit
         form_obj.type_kah = kah
         form_obj.type_seol = seol
@@ -4581,7 +4607,8 @@ def add_abade_report_masahi(request, id):
         mass.tr_masah = ss
         mass.return_masah_jm = False
         mass.opnine_eng = opin_en
-        #mass.erea_asqt = erea_asqt
+        if erea_asqt:
+            mass.erea_asqt = erea_asqt
         mass.kml_file = mahther_line
         mass.location = location_file
         mass.type_map = type_map_xx
@@ -4599,8 +4626,8 @@ def add_abade_report_masahi(request, id):
         form.save()
 
         # ───── حفظ كل خانة إحداثيات بشكل مستقل ─────
-        if hid_map_location in ("إحداثيات", "احدثيات") and any(coordinate_parts.values()):
-            # الخانات الفارغة تبقى فارغة؛ كل قيمة مدخلة تحفظ منفصلة.
+        if hid_map_location in coordinate_map_types and any(coordinate_parts.values()):
+            # تُحفظ كل خانة من خانات الشرق والشمال منفصلةً.
             # حقلا latitude/longitude القديمان يحتفظان بأول جزء متاح للتوافق.
             first_northing = next(
                 (coordinate_parts[key] for key in ("northing_1", "northing_2", "northing_3") if coordinate_parts[key]),
@@ -5809,7 +5836,7 @@ def serch_data_report_mashi_to_update(request):
 from django.forms import modelformset_factory
 @mahfth_screen_required
 def edit_form_shifts(request, id):
-    form_obj = scoped_form_or_404(request, id)
+    form_obj = scoped_form_for_edit_or_404(request, id)
 
     # السماح فقط إذا tr_masah=False
     mas = report_masahi.objects.filter(
@@ -5875,7 +5902,7 @@ def edit_form_shifts(request, id):
 from django.forms import modelformset_factory
 @mahfth_screen_required
 def edit_form_shifts_nah(request,id):
-        form_obj = scoped_form_or_404(request, id)
+        form_obj = scoped_form_for_edit_or_404(request, id)
         
         res=Resone.objects.get(id=1)
         mas = report_masahi.objects.filter(name="مساحي",form=form_obj,tr_masah=True,rafth_adarah_generl=True,resone=res).first()
