@@ -3942,7 +3942,7 @@ def search_edit_form_talb_bana(request,id):
     saf = Safah.objects.all()
     mah = visible_mahfth_list(request.user)
     astmrah =AStmrah.objects.all()
-    ass = scoped_form_or_404(request, id)
+    ass = scoped_form_for_edit_or_404(request, id)
     val = Vald_doc.objects.all()
     val_m = Vald_tharb.objects.all()
     zz = request.user
@@ -3965,7 +3965,7 @@ def search_edit_form_talb_bana(request,id):
 
 @mahfth_screen_required
 def update_request(request, id):
-    ass = scoped_form_or_404(request, id)
+    ass = scoped_form_for_edit_or_404(request, id)
 
     if request.method == "POST":
         # العلاقات
@@ -4285,7 +4285,7 @@ def search_edit_form_talb(request, id):
     saf = Safah.objects.all()
     val = Vald_doc.objects.all()
     val_m = Vald_tharb.objects.all()
-    ass = scoped_form_or_404(request, id)
+    ass = scoped_form_for_edit_or_404(request, id)
     form_a = ass
     zz = request.user
 
@@ -4309,7 +4309,7 @@ def search_edit_form_talb(request, id):
 @mahfth_screen_required
 def edit_form_talb(request, id):
     if request.method == "POST":
-        ass = scoped_form_or_404(request, id)
+        ass = scoped_form_for_edit_or_404(request, id)
         errors = {}
 
         # التحقق من الحقول المطلوبة
@@ -4388,15 +4388,15 @@ def live_search_ajax_hadod_a(request):
 
     return JsonResponse({"results": results})
 
+@mahfth_screen_required
 def live_search_ajax(request):
     query = request.GET.get('q', '').strip()
     results = []
 
     if query:
-        matches = Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query,hidden_ansh_hdm="استشارة") | Q(id__icontains=query)
-        )[:50]  # الحد الأعلى للنتائج
-        matches = filter_forms(matches, request.user)
+        ), request.user)[:50]  # الحد الأعلى للنتائج
 
         for obj in matches:
             results.append({
@@ -4436,15 +4436,15 @@ def live_search_ajax_report(request):
             })
 
     return JsonResponse({"results": results})
+@mahfth_screen_required
 def live_search_ajax_bana(request):
     query = request.GET.get('q', '').strip()
     results = []
 
     if query:
-        matches = Form.objects.filter(
+        matches = filter_forms_for_edit(Form.objects.filter(
             Q(name__icontains=query,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص") | Q(id__icontains=query)
-        )[:50]  # الحد الأعلى للنتائج
-        matches = filter_forms(matches, request.user)
+        ), request.user)[:50]  # الحد الأعلى للنتائج
 
         for obj in matches:
             results.append({
