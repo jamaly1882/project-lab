@@ -311,8 +311,10 @@ th {
     </tr>
 
     <tr>
-        <td class="value-cell" colspan="3">نوع المخطط: {{ xx.type_block.name|default:"-" }}</td>
-        <td class="value-cell" colspan="3">حالة الأرض: {% if masah.opnine_eng and masah.opnine_eng != "0" %}{{ masah.opnine_eng }}{% else %}-{% endif %}</td>
+        <td class="label-cell" >نوع المخطط</td> 
+ <td class="value-cell">{{ xx.type_block.name|default:"-" }}</td>
+        <td class="label-cell" >حالة الأرض </td>
+ <td class="value-cell" colspan="3">{% if masah.opnine_eng and masah.opnine_eng != "0" %}{{ masah.opnine_eng }}{% else %}-{% endif %}</td>
     </tr>
 </table>
 
@@ -347,8 +349,8 @@ th {
             <br>
             حسب الإسقاط
         </td>
-        <td class="label-cell">الكسر</td>
-        <td class="label-cell">البعد النهائي</td>
+        <td class="label-cell">الكسرات</td>
+    <td class="label-cell">الأبعاد النهائية   <br>بحسب الأسقاط</td>
         <td class="label-cell">عرض الشارع</td>
         <td class="label-cell">رقم الشارع</td>
         <td class="label-cell">نوع الشارع</td>
@@ -420,9 +422,7 @@ th {
 <!-- إسقاط الموقع بحسب المخطط العام -->
 <!-- ===================================================== -->
 
-<div class="section-title">
-    إسقاط الموقع بحسب المخطط العام
-</div>
+<div class="section-title"> إسقاط  الأرض بحسب المخطط العام </div>
 
 <table>
     <tr>
@@ -445,10 +445,7 @@ th {
 <!-- إحداثيات محضر خط التنظيم -->
 <!-- ===================================================== -->
 
-<div class="section-title">
-    احداثيات محضر خط التنظيم
-</div>
-
+<div class="section-title"> احداثيات  خط التنظيم </div>
 <table class="coordinates-table" dir="rtl">
     <colgroup>
         <col style="width:14%;">

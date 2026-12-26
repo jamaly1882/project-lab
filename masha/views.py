@@ -3835,7 +3835,7 @@ def form_add_masah(request):
                 type_talb_astshr=rr,
                 name_wk=name,
                 card_id_wk=card_id,
-                phone_wk=phone_wk,
+                phone_wk=phone,
                 hidden_ansh_hdm=hid_ansh_hdm,
                 mahfth=mahfth
             )

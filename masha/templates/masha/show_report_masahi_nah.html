@@ -334,7 +334,7 @@ input[type="checkbox"]:checked + label span::after {
         </div>
       
          
-       
+        <input type="hidden" id="hid_map_location"style="display:none;">
       
 
       <div class="text-center mt-4">
@@ -344,7 +344,7 @@ input[type="checkbox"]:checked + label span::after {
     <input type="hidden" id="text36" style="display:none;">
 
      <input type="hidden" id="hid_erea_arth"style="display:none;">
-   <input type="hidden" id="hid_map_location"style="display:none;">
+  
      <input type="hidden" id="hid_interface_tol" style="display:none;">
        <input type="hidden" id="hid_gata" name="hidden_unit" style="display:none;">
 
@@ -439,7 +439,7 @@ function checkCoord(val, selector, message) {
 
     // إظهار حقول الشرق والشمال وتحديث نوع الإسقاط المرسل للخادم.
     // خانات الشرق والشمال الست إلزامية لأنواع الإسقاط: معالم أو إحداثيات أو صورة جوية.
-    const coordinateMapTypes = ["معالم", "إحداثيات", "احدثيات", "صورة جوية"];
+    const coordinateMapTypes = ["معالم", "إحداثيات", "صورة جوية"];
     $("#location_arth").change(function(){
         const isCoordinates = coordinateMapTypes.includes($(this).val());
         $("#coord-fields").toggle(isCoordinates);
