@@ -277,6 +277,28 @@ def scoped_form_for_edit_or_404(request, form_id):
         filter_forms_for_edit(Form.objects.all(), request.user), id=form_id
     )
 
+
+def report_data_edit_gate_report(form_obj):
+    """تقرير «بيانات التقرير» في حالته المسموح بتعديلها: مرفوض بسبب (2)
+    مع بقاء علم الرفض الأول، كما في بوابة شاشة تعديل بيانات التقرير."""
+    return report_masahi.objects.filter(
+        name="مساحي",
+        form=form_obj,
+        tr_masah=True,
+        rafth_adarah_generl=True,
+        resone_id=2,
+    ).first()
+
+
+def report_rejected_by_head(report):
+    """هل رفض رئيس قسم المساحة التقرير نهائياً (رفض الإدارة/القسم الأخير)؟
+
+    في هذه الحالة لا يعدّل مهندس المديرية بيانات التقرير فتحاً ولا حفظاً،
+    وتبقى الشاشة كاملة لمدير النظام وحده.
+    """
+    return bool(report and report.rafth_adarah_generl_by_manager_mahfth)
+
+
 import folium
 from folium.plugins import FastMarkerCluster
 from folium.plugins import MiniMap
@@ -4130,6 +4152,20 @@ def edit_report_ajax(request,id):
         except Form.DoesNotExist:
             return JsonResponse({"error": "Form not found"}, status=404)
 
+        # نفس بوابة شاشة الفتح عند الحفظ: لا حفظ لمهندس المديرية في حالة
+        # رفض رئيس القسم ولا خارج حالة التعديل المسموحة أصلاً؛
+        # ومدير النظام وحده كامل الصلاحية هنا.
+        if not is_global_mahfth_manager(request.user):
+            gate_report = report_data_edit_gate_report(form_obj)
+            any_report = gate_report or report_masahi.objects.filter(
+                name="مساحي", form=form_obj
+            ).first()
+            if report_rejected_by_head(any_report) or gate_report is None:
+                return JsonResponse(
+                    {"error": "لا يمكن تعديل بيانات التقرير في هذه الحالة"},
+                    status=403,
+                )
+
         # ─── تحقق من أن القيمة موجودة قبل جلب الـ FK ───
         try:
             user_mahfth = get_user_mahfth(request.user)
@@ -4256,9 +4292,20 @@ def get_units_by_mderah(request):
 @mahfth_screen_required
 def search_edit_form(request, id):
     form_obj = scoped_form_for_edit_or_404(request, id)
-    res=Resone.objects.get(id=2)
-    mas = report_masahi.objects.filter(name="مساحي",form=form_obj,tr_masah=True,rafth_adarah_generl=True,resone=res).first()
-    if not mas:
+    mas = report_data_edit_gate_report(form_obj)
+    # مدير النظام يرى شاشة تعديل بيانات التقرير كاملة دائماً؛ أما مهندس
+    # المديرية فلا يفتحها في حالة رفض رئيس القسم ولا خارج حالتها المسموحة.
+    if not is_global_mahfth_manager(request.user):
+        any_report = mas or report_masahi.objects.filter(
+            name="مساحي", form=form_obj
+        ).first()
+        if report_rejected_by_head(any_report):
+            messages.error(
+                request,
+                "لا يمكن تعديل بيانات التقرير في حالة رفض رئيس القسم",
+            )
+            return redirect('masha:search_page')
+        if not mas:
             messages.error(request, "لايمكنك تعديل بيانات  التقرير")
             return redirect('masha:search_page')
     form_a = form_obj

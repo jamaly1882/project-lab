@@ -446,6 +446,17 @@ function checkCoord(val, selector, message) {
         $("#hid_map_location").val($(this).val());
     });
 
+    // قبل إدخال الحدود: يجب تحديد نوع الإسقاط أولاً وعدم تركه فارغاً.
+    document.querySelectorAll('a[href*="/add_locatios_shift_to_report_masah/"]').forEach(function (link) {
+        link.addEventListener("click", function (event) {
+            if (!$('#location_arth').val()) {
+                event.preventDefault();
+                msg('warning', 'يرجى تحديد نوع الإسقاط أولاً قبل إدخال الحدود');
+                $('#location_arth').focus();
+            }
+        });
+    });
+
     // 🔹 checkbox إزالة الخطأ عند التحديد
     $('#trhl_masah_report').change(function(){
         if($(this).is(':checked')){
