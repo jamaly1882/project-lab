@@ -4524,7 +4524,7 @@ def add_abade_report_masahi(request, id):
         hid_seol = request.POST.get('hid_seol', '')
         hid_kah = request.POST.get('hid_kah', '')
         hid_nat = request.POST.get('hid_nat', '')
-        #erea_asqt = request.POST.get('e_11', '')
+        erea_asqt = (request.POST.get('erea_asqt', '') or '').strip()
         name = request.POST.get('name', '')
 
         # ───── استلام الملفات ─────
@@ -4544,11 +4544,13 @@ def add_abade_report_masahi(request, id):
             "northing_2": (request.POST.get("northing_2") or "").strip(),
             "northing_3": (request.POST.get("northing_3") or "").strip(),
         }
-        if hid_map_location in ("إحداثيات", "احدثيات"):
-            # أول خلية من الشرقيات وأول خلية من الشماليات إلزاميتان عند اختيار الإحداثيات، وبقية الخانات اختيارية.
-            if not coordinate_parts["easting_1"] or not coordinate_parts["northing_1"]:
+        # أنواع الإسقاط التي تتطلب إدخال خانات الشرق والشمال الست كاملة.
+        coordinate_map_types = ("معالم", "إحداثيات", "احدثيات", "صورة جوية")
+        if hid_map_location in coordinate_map_types:
+            # الخانات الست (3 خانات شرق + 3 خانات شمال) إلزامية كاملةً لأي نوع من هذه الأنواع.
+            if not all(coordinate_parts.values()):
                 return HttpResponse(
-                    "يجب إدخال أول خلية من الشرقيات وأول خلية من الشماليات عند اختيار الإحداثيات",
+                    "يجب إدخال جميع خانات الشرق (3 خانات) والشمال (3 خانات) عند اختيار معالم أو إحداثيات أو صورة جوية",
                     status=400,
                 )
             required_lengths = {
@@ -4557,15 +4559,23 @@ def add_abade_report_masahi(request, id):
             }
             for field_name, required_length in required_lengths.items():
                 value = coordinate_parts[field_name]
-                if value and (
+                if (
                     len(value) != required_length
                     or not value.isascii()
                     or not value.isdigit()
                 ):
                     return HttpResponse(
-                        f"Invalid {field_name}: expected {required_length} digits when provided",
+                        f"Invalid {field_name}: expected {required_length} digits",
                         status=400,
                     )
+
+        # ───── مساحة الأرض: محسوبة تلقائياً من الأبعاد، وقابلة للتعديل هنا ─────
+        # عند إرسال قيمة يجب أن تكون رقماً؛ وبدونها تُحفظ القيمة المحسوبة حالياً كما هي.
+        if erea_asqt:
+            try:
+                float(erea_asqt)
+            except ValueError:
+                return HttpResponse("مساحة الأرض يجب أن تكون رقماً", status=400)
 
         # ───── جلب الكائنات المرتبطة ─────
         try:
@@ -4582,7 +4592,9 @@ def add_abade_report_masahi(request, id):
 
         # ───── تحديث نموذج Form ─────
         form_obj.tr_masah = ss
-        #form_obj.erea_asqt = erea_asqt
+        if erea_asqt:
+            # القيمة المعدّلة في الشاشة تتجاوز القيمة المحسوبة تلقائياً من الأبعاد.
+            form_obj.erea_asqt = erea_asqt
         form_obj.unit = unit
         form_obj.type_kah = kah
         form_obj.type_seol = seol
@@ -4595,7 +4607,8 @@ def add_abade_report_masahi(request, id):
         mass.tr_masah = ss
         mass.return_masah_jm = False
         mass.opnine_eng = opin_en
-        #mass.erea_asqt = erea_asqt
+        if erea_asqt:
+            mass.erea_asqt = erea_asqt
         mass.kml_file = mahther_line
         mass.location = location_file
         mass.type_map = type_map_xx
@@ -4613,8 +4626,8 @@ def add_abade_report_masahi(request, id):
         form.save()
 
         # ───── حفظ كل خانة إحداثيات بشكل مستقل ─────
-        if hid_map_location in ("إحداثيات", "احدثيات") and any(coordinate_parts.values()):
-            # الخانات الفارغة تبقى فارغة؛ كل قيمة مدخلة تحفظ منفصلة.
+        if hid_map_location in coordinate_map_types and any(coordinate_parts.values()):
+            # تُحفظ كل خانة من خانات الشرق والشمال منفصلةً.
             # حقلا latitude/longitude القديمان يحتفظان بأول جزء متاح للتوافق.
             first_northing = next(
                 (coordinate_parts[key] for key in ("northing_1", "northing_2", "northing_3") if coordinate_parts[key]),

@@ -410,7 +410,7 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertIn("012345", coordinates_table)
         self.assertIn("1234567", coordinates_table)
 
-    def test_coordinate_parts_save_independently(self):
+    def test_all_six_coordinate_parts_save_independently(self):
         self.form.width_street_big_not = 0
         self.form.save()
         unit = Unit.objects.create(name="وحدة اختبار", mahfth=self.mahfth)
@@ -429,11 +429,11 @@ class ShiftBoundaryScreenTests(TestCase):
             "hid_kah": kah.name,
             "name": self.form.name,
             "easting_1": "012345",
-            "easting_2": "",
+            "easting_2": "123456",
             "easting_3": "234567",
             "northing_1": "0123456",
             "northing_2": "1234567",
-            "northing_3": "",
+            "northing_3": "2345678",
         }
         response = self.client.post(
             reverse("masha:add_abade_report_masahi", args=[self.form.pk]), data
@@ -443,14 +443,15 @@ class ShiftBoundaryScreenTests(TestCase):
         location = Location.objects.get(form=self.form)
         self.assertEqual(
             (location.easting_1, location.easting_2, location.easting_3),
-            ("012345", "", "234567"),
+            ("012345", "123456", "234567"),
         )
         self.assertEqual(
             (location.northing_1, location.northing_2, location.northing_3),
-            ("0123456", "1234567", ""),
+            ("0123456", "1234567", "2345678"),
         )
 
-    def test_first_coordinate_cells_are_required_when_coordinates_selected(self):
+    def test_all_six_coordinate_cells_required_for_coordinate_map_types(self):
+        """الخانات الست إجبارية كاملة لأنواع الإسقاط: معالم وإحداثيات وصورة جوية."""
         self.form.width_street_big_not = 0
         self.form.save()
         unit = Unit.objects.create(name="وحدة اختبار", mahfth=self.mahfth)
@@ -458,56 +459,171 @@ class ShiftBoundaryScreenTests(TestCase):
         natural = Type_natural.objects.create(name="طبيعي")
         seol = Type_seol.objects.create(name="بعيد عن السيل")
         kah = Type_kah.objects.create(name="بعيد عن الكهرباء")
-        Type_map.objects.create(name="إحداثيات")
+        for map_name in ("معالم", "إحداثيات", "صورة جوية"):
+            Type_map.objects.create(name=map_name)
 
         base_data = {
             "hid_gata": unit.pk,
-            "hid_map_location": "إحداثيات",
             "hid_block": block.pk,
             "hid_nat": natural.pk,
             "hid_seol": seol.name,
             "hid_kah": kah.name,
             "name": self.form.name,
             "easting_1": "012345",
-            "easting_2": "234567",
-            "easting_3": "",
+            "easting_2": "123456",
+            "easting_3": "234567",
             "northing_1": "0123456",
-            "northing_2": "",
-            "northing_3": "",
+            "northing_2": "1234567",
+            "northing_3": "2345678",
         }
-        missing_cases = [
-            {"easting_1": ""},
-            {"northing_1": ""},
-            {"easting_1": "", "northing_1": ""},
-            {"easting_1": "   "},
-        ]
-        for overrides in missing_cases:
-            with self.subTest(overrides=overrides):
-                response = self.client.post(
-                    reverse("masha:add_abade_report_masahi", args=[self.form.pk]),
-                    {**base_data, **overrides},
-                )
-                self.assertEqual(response.status_code, 400)
-                self.assertFalse(Location.objects.filter(form=self.form).exists())
+        coordinate_fields = (
+            "easting_1", "easting_2", "easting_3",
+            "northing_1", "northing_2", "northing_3",
+        )
+        for map_type in ("معالم", "إحداثيات", "صورة جوية"):
+            for field_name in coordinate_fields:
+                with self.subTest(map_type=map_type, missing=field_name):
+                    response = self.client.post(
+                        reverse(
+                            "masha:add_abade_report_masahi", args=[self.form.pk]
+                        ),
+                        {
+                            **base_data,
+                            "hid_map_location": map_type,
+                            field_name: "",
+                        },
+                    )
+                    self.assertEqual(response.status_code, 400)
+                    self.assertContains(
+                        response, "جميع خانات الشرق", status_code=400
+                    )
+                    self.assertFalse(
+                        Location.objects.filter(form=self.form).exists()
+                    )
+            # مسافة بيضاء فقط لا تُعد قيمة مدخلة أيضاً.
+            response = self.client.post(
+                reverse("masha:add_abade_report_masahi", args=[self.form.pk]),
+                {**base_data, "hid_map_location": map_type, "easting_2": "   "},
+            )
+            self.assertEqual(response.status_code, 400, map_type)
+            self.assertFalse(Location.objects.filter(form=self.form).exists())
 
-    def test_report_screen_marks_first_coordinate_cells_required(self):
+    def test_report_screen_marks_all_six_coordinate_cells_required(self):
         url = reverse("masha:astkmal_report_masah_nah", args=[self.form.pk])
 
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 200)
+        for index in (1, 2, 3):
+            self.assertContains(
+                response,
+                f'name="northing_{index}" id="northing-part-{index}" class="form-control coordinate-part" maxlength="7" required',
+            )
+            self.assertContains(
+                response,
+                f'name="easting_{index}" id="easting-part-{index}" class="form-control coordinate-part" maxlength="6" required',
+            )
+        # التسمية بالشرق والشمال فقط، دون الشماليات والشرقيات.
+        self.assertContains(response, 'aria-label="الخانة الأولى من الشمال"')
+        self.assertContains(response, 'aria-label="الخانة الأولى من الشرق"')
+        self.assertNotContains(response, "الشماليات")
+        self.assertNotContains(response, "الشرقيات")
         self.assertContains(
             response,
-            'name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" required',
+            "يجب إدخال جميع خانات الشرق (3 خانات) والشمال (3 خانات) عند اختيار معالم أو إحداثيات أو صورة جوية",
         )
         self.assertContains(
-            response,
-            'name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" required',
+            response, '"معالم", "إحداثيات", "احدثيات", "صورة جوية"'
         )
-        self.assertContains(
-            response,
-            "يجب إدخال أول خلية من الشرقيات وأول خلية من الشماليات",
+
+    def _post_abade_data(self, map_type, **extra):
+        unit, _ = Unit.objects.get_or_create(
+            name="وحدة اختبار", mahfth=self.mahfth
         )
+        block, _ = Type_block.objects.get_or_create(name="بلوك اختبار")
+        natural, _ = Type_natural.objects.get_or_create(name="طبيعي")
+        seol, _ = Type_seol.objects.get_or_create(name="بعيد عن السيل")
+        kah, _ = Type_kah.objects.get_or_create(name="بعيد عن الكهرباء")
+        Type_map.objects.get_or_create(name=map_type)
+        data = {
+            "hid_gata": unit.pk,
+            "hid_map_location": map_type,
+            "hid_block": block.pk,
+            "hid_nat": natural.pk,
+            "hid_seol": seol.name,
+            "hid_kah": kah.name,
+            "name": self.form.name,
+            "easting_1": "012345",
+            "easting_2": "123456",
+            "easting_3": "234567",
+            "northing_1": "0123456",
+            "northing_2": "1234567",
+            "northing_3": "2345678",
+        }
+        data.update(extra)
+        return data
+
+    def test_all_six_cells_saved_for_landmark_and_aerial_map_types(self):
+        """معالم وصورة جوية: تُحفظ الخانات الست مثل الإحداثيات تماماً."""
+        self.form.width_street_big_not = 0
+        self.form.save()
+        for map_type in ("معالم", "صورة جوية"):
+            with self.subTest(map_type=map_type):
+                Location.objects.filter(form=self.form).delete()
+                response = self.client.post(
+                    reverse(
+                        "masha:add_abade_report_masahi", args=[self.form.pk]
+                    ),
+                    self._post_abade_data(map_type),
+                )
+                self.assertEqual(response.status_code, 200, map_type)
+                location = Location.objects.get(form=self.form)
+                self.assertEqual(
+                    (location.easting_1, location.easting_2, location.easting_3),
+                    ("012345", "123456", "234567"),
+                )
+                self.assertEqual(
+                    (
+                        location.northing_1,
+                        location.northing_2,
+                        location.northing_3,
+                    ),
+                    ("0123456", "1234567", "2345678"),
+                )
+
+    def test_edited_land_area_is_saved(self):
+        """مساحة الأرض المحسوبة تلقائياً قابلة للتعديل هنا وتُحفظ القيمة الجديدة."""
+        self.form.width_street_big_not = 0
+        self.form.erea_asqt = "500"
+        self.form.save()
+        response = self.client.post(
+            reverse("masha:add_abade_report_masahi", args=[self.form.pk]),
+            self._post_abade_data("إحداثيات", erea_asqt="650.5"),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.erea_asqt, "650.5")
+        report = report_masahi.objects.get(form=self.form)
+        self.assertEqual(report.erea_asqt, "650.5")
+
+    def test_invalid_land_area_is_rejected_and_missing_area_keeps_current(self):
+        self.form.width_street_big_not = 0
+        self.form.erea_asqt = "500"
+        self.form.save()
+        url = reverse("masha:add_abade_report_masahi", args=[self.form.pk])
+
+        response = self.client.post(
+            url, self._post_abade_data("إحداثيات", erea_asqt="abc")
+        )
+        self.assertEqual(response.status_code, 400)
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.erea_asqt, "500")
+
+        # بدون قيمة مرسلة تبقى المساحة المحسوبة تلقائياً كما هي.
+        response = self.client.post(url, self._post_abade_data("إحداثيات"))
+        self.assertEqual(response.status_code, 200)
+        self.form.refresh_from_db()
+        self.assertEqual(self.form.erea_asqt, "500")
 
     def test_screen_prefills_existing_boundaries(self):
         report = report_masahi.objects.create(
