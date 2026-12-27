@@ -21,9 +21,17 @@ from django.conf.urls.static import static
 from django.urls import re_path
 from django.views.static import serve
 
+from erea.desktop_reports import desktop_pdf_file
+
 urlpatterns = [
 
     path('admin/', admin.site.urls),
+    # ملف PDF المؤقت المستخدم داخل صفحة عرض التقرير في EXE.
+    path(
+        'desktop/pdf/<str:token>/',
+        desktop_pdf_file,
+        name='desktop_pdf_file',
+    ),
     # مسارات تطبيق accounts أولاً حتى تعمل صفحة الدخول المخصّصة
     # (اسم المستخدم + كلمة المرور) على /accounts/login/ بدلاً من صفحة
     # django.contrib.auth الافتراضية.

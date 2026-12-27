@@ -128,6 +128,9 @@ DESKTOP_ACCESS_TOKEN = os.environ.get(
 MIDDLEWARE = [
     
     "erea.desktop_security.DesktopOnlyMiddleware",
+    # في EXE فقط: إضافة زر رجوع لصفحات عرض تقارير PDF.
+    # المتصفح العادي يمر دون أي تغيير.
+    "erea.desktop_reports.DesktopReportMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "erea.middleware.PreviewEmbedMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>عرض التقرير</title>
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            background: #f5f6fa;
+            color: #122062;
+            font-family: Tahoma, "Segoe UI", sans-serif;
+        }
+        .report-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 12px 20px;
+            background: #122062;
+            color: #ffffff;
+        }
+        .report-toolbar h1 {
+            margin: 0;
+            font-size: 20px;
+        }
+        .report-back {
+            display: inline-block;
+            padding: 9px 22px;
+            border-radius: 6px;
+            background: #ffcf09;
+            color: #122062;
+            font-weight: bold;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+        .report-back:hover,
+        .report-back:focus {
+            background: #ffe36e;
+            color: #122062;
+        }
+        .report-frame {
+            width: 100%;
+            flex: 1;
+            min-height: 0;
+            border: 0;
+            background: #ffffff;
+        }
+    </style>
+</head>
+<body>
+    <header class="report-toolbar">
+        <h1>عرض التقرير</h1>
+        <a id="report-back" class="report-back" href="{{ return_url }}">رجوع</a>
+    </header>
+    <iframe
+        class="report-frame"
+        src="{{ pdf_url }}"
+        title="ملف التقرير"
+        type="application/pdf"
+    ></iframe>
+</body>
+</html>

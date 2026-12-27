@@ -405,6 +405,10 @@ hiddenimports.append(
     "erea.desktop_webview"
 )
 
+hiddenimports.append(
+    "erea.desktop_reports"
+)
+
 hiddenimports += collect_submodules(
     "masha"
 )
