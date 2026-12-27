@@ -409,6 +409,10 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertEqual(coordinates_table.count("<tr>"), 2)
         self.assertIn("012345", coordinates_table)
         self.assertIn("1234567", coordinates_table)
+        self.assertIn('<td class="label-cell">الشرق</td>', coordinates_table)
+        self.assertIn('<td class="label-cell">الشمال</td>', coordinates_table)
+        self.assertNotIn("الشرقيات", coordinates_table)
+        self.assertNotIn("الشماليات", coordinates_table)
 
     def test_all_six_coordinate_parts_save_independently(self):
         self.form.width_street_big_not = 0
@@ -928,8 +932,35 @@ class ShiftBoundaryScreenTests(TestCase):
         self.assertIn("نوع المخطط: بلوك سكني", html)
         self.assertIn("حالة الأرض: الأرض سليمة وقابلة للبناء", html)
 
-    def test_report_shows_dimension_fraction_and_total_columns(self):
-        """التقرير يعرض الأبعاد والكسر والجمع في أعمدة منفصلة."""
+    def test_report_omits_applicant_details_and_keeps_owner_details(self):
+        """التقرير لا يعرض بيانات مقدم الطلب بل بيانات المالك فقط."""
+        self.form.name_wk = "مقدم الطلب المحذوف"
+        self.form.phone_wk = "0777111111"
+        self.form.card_id_wk = "APPLICANT-ID"
+        self.form.name = "اسم المالك الظاهر"
+        self.form.phone = "0777222222"
+        self.form.card_id = "OWNER-ID"
+
+        html = render_to_string(
+            "masha/outpu_report_masah_nah_to_moatn.html",
+            {"xx": self.form},
+        )
+
+        self.assertNotIn("اسم مقدم الطلب", html)
+        for applicant_value in (
+            self.form.name_wk,
+            self.form.phone_wk,
+            self.form.card_id_wk,
+        ):
+            self.assertNotIn(applicant_value, html)
+
+        self.assertIn("اسم المالك", html)
+        self.assertIn(self.form.name, html)
+        self.assertIn(self.form.phone, html)
+        self.assertIn(self.form.card_id, html)
+
+    def test_report_shows_only_final_projection_dimensions(self):
+        """التقرير يعرض الأبعاد النهائية دون عمود الكسر أو البعد الأولي."""
         html = render_to_string(
             "masha/outpu_report_masah_nah_to_moatn.html",
             {
@@ -948,14 +979,17 @@ class ShiftBoundaryScreenTests(TestCase):
                 ]
             },
         )
-        self.assertIn(">الكسر<", html)
-        self.assertIn(">البعد النهائي<", html)
-        self.assertNotIn(">الجمع<", html)
-        self.assertIn("<td>20</td>", html)
-        self.assertIn("<td>25</td>", html)
-        self.assertIn("<td>20.25</td>", html)
-        # بُعد بلا كسر: جمعه هو البُعد نفسه.
-        self.assertIn("<td>30</td>", html)
+        technical_table = html.split("البيانات الفنية للأرض", 1)[1].split(
+            "</table>", 1
+        )[0]
+
+        self.assertIn("الأبعاد النهائية<br>حسب الإسقاط", technical_table)
+        self.assertNotIn("الكسرات", technical_table)
+        self.assertEqual(technical_table.count('class="label-cell"'), 6)
+        self.assertNotIn("<td>20</td>", technical_table)
+        self.assertNotIn("<td>25</td>", technical_table)
+        self.assertIn("<td>20.25</td>", technical_table)
+        self.assertIn("<td>30</td>", technical_table)
 
     def test_cannot_open_screen_of_another_mahfth(self):
         other = Mahfth.objects.create(name="مديرية ثانية")
