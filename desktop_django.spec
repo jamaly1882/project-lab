@@ -13,7 +13,9 @@ from PyInstaller.utils.hooks import (
 # PROJECT
 # ============================================================
 
-PROJECT = r"D:\erea"
+# تشغيل الأمر من جذر المشروع على Windows أو Linux. لا نثبت مسار D:\erea
+# لأن نسخة الشبكة تُبنى من نفس المستودع على كل جهاز تطوير.
+PROJECT = os.path.abspath(globals().get("SPECPATH", os.getcwd()))
 
 DESKTOP = os.path.join(
     PROJECT,

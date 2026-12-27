@@ -55,7 +55,7 @@
                     </li>
 
                     <li>
-                        <a href="#" >
+                        <a href="#" onclick="loadContent(event, '{% url 'masha:show_tlabt_nah_rakis' %}')">
                             <i class="fa fa-envelope"></i> طلبات مقبولة
                             <span class="badge badge-danger notification-badge" data-counter="num_unread_1">{{ num_unread_1 }}</span>
                         </a>
@@ -139,6 +139,7 @@
                 .then(data => {
                     const formEl = document.querySelector('.notification-badge[data-counter="form"]');
                     const acceptedEl = document.querySelector('.notification-badge[data-counter="num_unread_1"]');
+                    const rejectedEl = document.querySelector('.notification-badge[data-counter="rafth_ald"]');
 
                     if(formEl){
                         formEl.textContent = data.form;
@@ -147,6 +148,10 @@
                     if(acceptedEl){
                         acceptedEl.textContent = data.num_unread_1;
                         acceptedEl.style.display = data.num_unread_1 > 0 ? 'inline-block' : 'none';
+                    }
+                    if(rejectedEl){
+                        rejectedEl.textContent = data.rafth_ald || 0;
+                        rejectedEl.style.display = data.rafth_ald > 0 ? 'inline-block' : 'none';
                     }
 
                     // إعادة تحميل المحتوى المفتوح حالياً

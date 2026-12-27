@@ -8,6 +8,7 @@ import os
 import sys
 import logging
 import ctypes
+import secrets
 from pathlib import Path
 
 
@@ -23,6 +24,16 @@ BASE_SOURCE_DIR = Path(__file__).resolve().parent.parent
 # ============================================================
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
+
+# وضع الشبكة يُقرأ قبل استيراد Django من launcher. الوضع الافتراضي
+# ``local`` يحافظ على سلوك النسخة المستقلة دون تغيير.
+EREA_DEPLOYMENT_MODE = os.environ.get(
+    "EREA_DEPLOYMENT_MODE", "local"
+).strip().lower()
+IS_NETWORK_SERVER = EREA_DEPLOYMENT_MODE == "server"
+IS_NETWORK_CLIENT = EREA_DEPLOYMENT_MODE == "client"
+IS_NETWORKED = IS_NETWORK_SERVER or IS_NETWORK_CLIENT
+IS_LOCAL_DESKTOP = IS_FROZEN and not IS_NETWORKED
 
 
 # ============================================================
@@ -56,7 +67,9 @@ BASE_DIR = APP_DIR
 # SECRET KEY
 # ============================================================
 
-SECRET_KEY = "django-insecure-change-this-key"
+# المفتاح يُحفظ محلياً على جهاز الخادم بعد أول تشغيل، أو يُقدّم من البيئة.
+# لا نستخدم مفتاحاً ثابثاً مكشوفاً في نسخة تعمل عبر الشبكة.
+SECRET_KEY = os.environ.get("EREA_SECRET_KEY", "").strip()
 
 
 # ============================================================
@@ -75,6 +88,21 @@ ALLOWED_HOSTS = [
     "localhost",
 ]
 
+if IS_NETWORK_SERVER:
+    # العميل يتصل بعنوان المدير، لكن نسمح أيضاً بعناوين الأجهزة الثلاثة
+    # لاختبار الشبكة أو فتح الخادم من أي منها داخل الشبكة المحلية.
+    ALLOWED_HOSTS += [
+        "192.168.10.1",
+        "192.168.10.2",
+        "192.168.10.3",
+    ]
+    # لا نفرض العنوان الافتراضي إذا استخدم المدير --server-host مخصصاً.
+    _configured_server_host = os.environ.get(
+        "EREA_SERVER_HOST", ""
+    ).strip()
+    if _configured_server_host and _configured_server_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_configured_server_host)
+
 if DEBUG:
     ALLOWED_HOSTS.append("testserver")
 
@@ -85,7 +113,22 @@ _EXTRA_HOST = os.environ.get(
 ).strip()
 
 if _EXTRA_HOST:
-    ALLOWED_HOSTS.append(_EXTRA_HOST)
+    ALLOWED_HOSTS.extend(
+        host.strip()
+        for host in _EXTRA_HOST.split(",")
+        if host.strip()
+    )
+
+# يسمح أيضاً بقائمة hosts مخصصة بدون توسيع السماح إلى أي عنوان عشوائي.
+_ALLOWED_HOSTS_ENV = os.environ.get(
+    "EREA_ALLOWED_HOSTS", ""
+).strip()
+if _ALLOWED_HOSTS_ENV:
+    ALLOWED_HOSTS.extend(
+        host.strip()
+        for host in _ALLOWED_HOSTS_ENV.split(",")
+        if host.strip()
+    )
 
 
 ALLOWED_HOSTS += [
@@ -137,6 +180,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "erea.desktop_security.NetworkAuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -205,6 +249,28 @@ APP_DATA_DIR.mkdir(
     exist_ok=True
 )
 
+# مفتاح جلسات Django والتوقيعات يبقى ثابتاً بين إعادة تشغيل الخادم.
+# في وضع العميل لا يتم استيراد Django لتشغيل خادم أو قاعدة بيانات.
+if not SECRET_KEY:
+    _secret_file = APP_DATA_DIR / ".secret_key"
+    try:
+        SECRET_KEY = _secret_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        SECRET_KEY = ""
+    if not SECRET_KEY:
+        SECRET_KEY = secrets.token_urlsafe(50)
+        try:
+            _secret_file.write_text(SECRET_KEY, encoding="utf-8")
+            try:
+                _secret_file.chmod(0o600)
+            except OSError:
+                pass
+        except OSError:
+            # إذا كان مجلد البيانات غير قابل للكتابة، نستخدم مفتاحاً مؤقتاً
+            # بدلاً من منع تشغيل وضع التطوير؛ الخادم الشبكي يحتاج مجلداً قابلًا
+            # للكتابة ليبقى تسجيل الدخول ثابتاً بعد إعادة التشغيل.
+            SECRET_KEY = secrets.token_urlsafe(50)
+
 
 # ============================================================
 # DATABASE PATH
@@ -228,7 +294,10 @@ DATABASE_PATH.parent.mkdir(
 # ============================================================
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = APP_DIR / "media"
+# كل خادم/جهاز يحتفظ بمجلد وسائطه محلياً؛ لا نستخدم مشاركة network share.
+MEDIA_ROOT = Path(
+    os.environ.get("EREA_MEDIA_PATH", str(APP_DIR / "media"))
+)
 
 STATIC_URL = "/static/"
 
@@ -357,8 +426,19 @@ if IS_FROZEN:
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
+        # المحرك المخصص يُستخدم داخل خادم المدير فقط لإضافة WAL ومهلة
+        # انتظار. أجهزة العملاء لا تشغّل Django ولا تفتح هذا الملف.
+        "ENGINE": (
+            "erea.sqlite_backend"
+            if IS_NETWORK_SERVER
+            else "django.db.backends.sqlite3"
+        ),
         "NAME": str(DATABASE_PATH),
+        "OPTIONS": (
+            {"timeout": 20}
+            if IS_NETWORK_SERVER
+            else {}
+        ),
     }
 }
 
@@ -387,7 +467,13 @@ USE_TZ = True
 # SESSIONS
 # ============================================================
 
-SESSION_ENGINE = "django.contrib.sessions.backends.file"
+# جلسات الخادم المركزي تُحفظ في قاعدة البيانات نفسها، لذلك لا تعتمد
+# على مجلد session المختلف على كل laptop.
+SESSION_ENGINE = (
+    "django.contrib.sessions.backends.db"
+    if IS_NETWORK_SERVER
+    else "django.contrib.sessions.backends.file"
+)
 
 SESSION_FILE_PATH = str(SESSION_DIR)
 
@@ -489,10 +575,23 @@ LOGGING = {
 # CSRF
 # ============================================================
 
+_csrf_port = os.environ.get("EREA_PORT", "8000").strip() or "8000"
 CSRF_TRUSTED_ORIGINS = [
-    "http://127.0.0.1:8000",
-    "http://localhost:8000",
+    "http://127.0.0.1:{}".format(_csrf_port),
+    "http://localhost:{}".format(_csrf_port),
 ]
+
+if IS_NETWORK_SERVER:
+    _csrf_hosts = [
+        "192.168.10.1",
+        "192.168.10.2",
+        "192.168.10.3",
+        os.environ.get("EREA_SERVER_HOST", "192.168.10.1"),
+    ]
+    for _host in _csrf_hosts:
+        _origin = "http://{}:{}".format(_host, _csrf_port)
+        if _origin not in CSRF_TRUSTED_ORIGINS:
+            CSRF_TRUSTED_ORIGINS.append(_origin)
 
 
 def _add_csrf_tls_origins(hosts):

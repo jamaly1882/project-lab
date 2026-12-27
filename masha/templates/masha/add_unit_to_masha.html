@@ -416,47 +416,8 @@ var eng_safh=  $('#eng_safh').val()
     return; // يمنع أي كود إضافي من التنفيذ
 }
       
- else if (exit_a!="" &&  eng_name=="") {
-        
-         
-
-            Swal.fire({
-        icon: 'error',
-        title: 'خطأ',
-        text:'اختار اسم المهندس   ',
-        confirmButtonText: 'حسناً'
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // إعادة تركيز على حقل الإدخال
-            $('#nn').focus();
-        }
-    });
-   $('#nn').css('border-color','red');
-    return; // يمنع أي كود إضافي من التنفيذ
-}
-    
-  
-       else if (exit_a!="" &&  eng_safh=="") {
-
-
-
-          Swal.fire({
-        icon: 'error',
-        title: 'خطأ',
-        text:"اختيار صفة المهندس" ,
-        confirmButtonText: 'حسناً'
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // إعادة تركيز على حقل الإدخال
-            $('#eng_safh_select').focus();
-        }
-    });
-    $('#eng_safh_select').css('border-color','red');
-            $('#nn').css('border-color','');
-    return; // يمنع أي كود إضافي من التنفيذ
-}
-  
-        else if (rafth_maml_a!="" && rasone_rafth_maml=="") {
+    // تعيين المهندس اختياري: بعد الموافقة يظهر الطلب في قائمة مهندس المديرية.
+       else if (rafth_maml_a!="" && rasone_rafth_maml=="") {
        
           
           Swal.fire({
@@ -543,6 +504,15 @@ var xhr = new XMLHttpRequest();
 xhr.open('POST', "{% url 'masha:add_unit_nah_eng_masha' %}");
 
 xhr.onload = function() {
+if (xhr.status !== 200) {
+    var errorMessage = 'تعذر حفظ إجراء الموافقة';
+    try {
+        var errorResponse = JSON.parse(xhr.responseText);
+        errorMessage = errorResponse.error || errorMessage;
+    } catch (error) {}
+    Swal.fire({icon: 'error', title: 'خطأ', text: errorMessage});
+    return;
+}
 Swal.fire({
     icon: 'success',
     title: 'نجاح',

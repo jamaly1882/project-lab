@@ -38,7 +38,9 @@ _pdf_cache_lock = threading.Lock()
 def _desktop_enabled(request):
     """هل الطلب قادم من جلسة EXE الحالية؟"""
 
-    if not getattr(settings, "IS_FROZEN", False):
+    if not getattr(settings, "IS_FROZEN", False) or getattr(
+        settings, "EREA_DEPLOYMENT_MODE", "local"
+    ) != "local":
         return False
 
     expected_token = getattr(settings, "DESKTOP_ACCESS_TOKEN", "")
