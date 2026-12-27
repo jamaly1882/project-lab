@@ -407,6 +407,12 @@ import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
+from .pdf_utils import (
+    clean_pdf_filename,
+    pdf_content_disposition,
+    report_pdf_filename,
+)
+
 from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
@@ -1540,112 +1546,7 @@ def get_wkhtmltopdf_path():
         raise
 
 
-# ============================================================
-# تنظيف اسم PDF
-# ============================================================
-
-def clean_pdf_filename(
-    filename
-):
-
-    try:
-
-        filename = str(
-            filename
-        ).strip()
-
-        if not filename:
-
-            filename = "document.pdf"
-
-        # ----------------------------------------------------
-        # التأكد من الامتداد
-        # ----------------------------------------------------
-
-        if not filename.lower().endswith(
-            ".pdf"
-        ):
-
-            filename += ".pdf"
-
-        # ----------------------------------------------------
-        # الأحرف الممنوعة في Windows
-        # ----------------------------------------------------
-
-        invalid_chars = '<>:"/\\|?*'
-
-        for char in invalid_chars:
-
-            filename = filename.replace(
-                char,
-                "_"
-            )
-
-        # ----------------------------------------------------
-        # إزالة النقاط والمسافات من النهاية
-        # ----------------------------------------------------
-
-        filename = filename.rstrip(
-            " ."
-        )
-
-        if not filename:
-
-            filename = "document.pdf"
-
-        return filename
-
-    except Exception:
-
-        logger.exception(
-            "ERROR CLEANING PDF FILENAME"
-        )
-
-        return "document.pdf"
-def clean_pdf_filename(filename):
-
-    try:
-
-        if not filename:
-
-            filename = "document.pdf"
-
-        filename = str(
-            filename
-        ).strip()
-
-        invalid_chars = (
-            '<>:"/\\|?*'
-        )
-
-        for char in invalid_chars:
-
-            filename = filename.replace(
-                char,
-                "_"
-            )
-
-        filename = "".join(
-            char
-            for char in filename
-            if ord(char) >= 32
-        )
-
-        if not filename.lower().endswith(
-            ".pdf"
-        ):
-
-            filename += ".pdf"
-
-        return filename
-
-    except Exception:
-
-        logger.exception(
-            "ERROR IN clean_pdf_filename"
-        )
-
-        return "document.pdf"
+# أسماء ملفات PDF وترويسات التنزيل معرّفة في masha.pdf_utils.
 # ============================================================
 # مجلد Downloads
 # ============================================================
@@ -2615,15 +2516,9 @@ def generate_pdf_response(
         # اسم الملف UTF-8
         # ====================================================
 
-        encoded_filename = quote(
+        content_disposition = pdf_content_disposition(
             pdf_filename,
-            safe=""
-        )
-
-        content_disposition = (
-            f'{disposition}; '
-            f'filename="document.pdf"; '
-            f"filename*=UTF-8''{encoded_filename}"
+            disposition=disposition,
         )
 
         response[
@@ -2904,28 +2799,11 @@ def outpu_report_masah_nah_to_moatn(
         # PDF NAME
         # ====================================================
 
-        person_name = (
-            getattr(
-                xx,
-                "name",
-                ""
-            )
-            or
-            f"id_{masah.id}"
-        )
-
-
-        person_name = (
-            clean_pdf_filename(
-                person_name
-            )
-        )
-
-
-        pdf_filename = (
-            f"تقرير مساحي_"
-            f"{person_name}_"
-            f"{masah.id}.pdf"
+        request_id = getattr(xx, "id", masah.id)
+        pdf_filename = report_pdf_filename(
+            getattr(xx, "name", "") or f"id_{request_id}",
+            "تقرير مساحي",
+            request_id,
         )
 
 
@@ -3047,24 +2925,10 @@ def asder_astmart_location_report(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                form,
-                "name",
-                f"id_{form.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{form.id}"
-
-        pdf_filename = (
-
-            f"{person_name}"
-            f"_تقرير_إصدار_استمارة_"
-            f"{form.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(form, "name", "") or f"id_{form.id}",
+            "تقرير_إصدار_استمارة",
+            form.id,
         )
 
         # ====================================================
@@ -3155,23 +3019,10 @@ def asder_astmart_location(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                form,
-                "name",
-                f"id_{form.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{form.id}"
-
-        pdf_filename = (
-
-            f"{person_name}_"
-            f"{form.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(form, "name", "") or f"id_{form.id}",
+            "إصدار_استمارة",
+            form.id,
         )
 
         # ====================================================
@@ -3265,24 +3116,10 @@ def talb_astkmal_by_manger(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                aa,
-                "name",
-                f"id_{aa.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{aa.id}"
-
-        pdf_filename = (
-
-            f"{person_name}"
-            f"_طلب_استكمال_الوثيقة_الناقصة_"
-            f"{aa.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(aa, "name", "") or f"id_{aa.id}",
+            "طلب_استكمال_الوثيقة_الناقصة",
+            aa.id,
         )
 
         # ====================================================
@@ -3368,24 +3205,10 @@ def tslam(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                aa,
-                "name",
-                f"id_{aa.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{aa.id}"
-
-        pdf_filename = (
-
-            f"{person_name}"
-            f"_طلب_رفع_مساحي_للغرض_البناء_"
-            f"{aa.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(aa, "name", "") or f"id_{aa.id}",
+            "طلب_رفع_مساحي_للغرض_البناء",
+            aa.id,
         )
 
         # ====================================================
@@ -3478,24 +3301,10 @@ def rafth_astmarh_nah(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                aa,
-                "name",
-                f"id_{aa.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{aa.id}"
-
-        pdf_filename = (
-
-            f"{person_name}"
-            f"_طلب_رفض_رفع_مساحي_"
-            f"{aa.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(aa, "name", "") or f"id_{aa.id}",
+            "طلب_رفض_رفع_مساحي",
+            aa.id,
         )
 
         # ====================================================
@@ -3574,24 +3383,10 @@ def tslam_id(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                aa,
-                "name",
-                f"id_{aa.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{aa.id}"
-
-        pdf_filename = (
-
-            f"{person_name}"
-            f"_طلب_تسليم_"
-            f"{aa.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(aa, "name", "") or f"id_{aa.id}",
+            "طلب_تسليم",
+            aa.id,
         )
 
         # ====================================================
@@ -3677,24 +3472,10 @@ def tslam_astsh(
         # اسم الملف
         # ====================================================
 
-        person_name = clean_pdf_filename(
-            getattr(
-                aa,
-                "name",
-                f"id_{aa.id}"
-            )
-        )
-
-        if not person_name:
-
-            person_name = f"id_{aa.id}"
-
-        pdf_filename = (
-
-            f"{person_name}"
-            f"_طلب_رفع_مساحي_استشارة_"
-            f"{aa.id}.pdf"
-
+        pdf_filename = report_pdf_filename(
+            getattr(aa, "name", "") or f"id_{aa.id}",
+            "طلب_رفع_مساحي_استشارة",
+            aa.id,
         )
 
         # ====================================================
@@ -5633,8 +5414,17 @@ def add_form_new_talb(request):
     template = get_template('masha/number_form.html')
     html = template.render(context)
     pdf_file = pdfkit.from_string(html, False)
+    request_id = getattr(form, "id", "unknown")
+    pdf_filename = report_pdf_filename(
+        getattr(form, "name", "") or f"id_{request_id}",
+        "استمارة",
+        request_id,
+    )
     response = HttpResponse(content_type='application/pdf')
-    response['Content-Disposition'] = 'attachment; filename="report.pdf"'
+    response['Content-Disposition'] = pdf_content_disposition(
+        pdf_filename,
+        disposition="attachment",
+    )
     response.write(pdf_file)
     return response
 

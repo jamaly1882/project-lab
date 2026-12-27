@@ -22,6 +22,11 @@ from django.core.exceptions import DisallowedHost
 from django.http import Http404, HttpResponse
 from django.template.loader import render_to_string
 
+from masha.pdf_utils import (
+    pdf_content_disposition,
+    pdf_filename_from_content_disposition,
+)
+
 
 DESKTOP_SESSION_COOKIE = "erea_desktop_session"
 RETURN_URL_COOKIE = "erea_desktop_return_url"
@@ -225,16 +230,16 @@ def _report_owner(request):
     return "anonymous"
 
 
-def _cache_pdf(pdf_data, owner):
-    """حفظ بيانات التقرير مؤقتاً وإرجاع رمز رابط عرضها."""
+def _cache_pdf(pdf_data, owner, filename=""):
+    """حفظ بيانات التقرير واسم ملفه مؤقتاً وإرجاع رمز رابط عرضه."""
 
     now = time.monotonic()
 
     with _pdf_cache_lock:
         expired = [
             token
-            for token, (_, expires_at, _) in _pdf_cache.items()
-            if expires_at <= now
+            for token, entry in _pdf_cache.items()
+            if entry[1] <= now
         ]
         for token in expired:
             _pdf_cache.pop(token, None)
@@ -247,6 +252,7 @@ def _cache_pdf(pdf_data, owner):
             pdf_data,
             now + PDF_CACHE_TTL_SECONDS,
             owner,
+            filename,
         )
 
         # النافذة تعرض تقريراً واحداً في كل مرة عادةً. الحد يمنع تراكم
@@ -259,12 +265,16 @@ def _cache_pdf(pdf_data, owner):
 
 def _viewer_response(request, pdf_response):
     pdf_data = _response_bytes(pdf_response)
-    token = _cache_pdf(pdf_data, _report_owner(request))
+    filename = pdf_filename_from_content_disposition(
+        pdf_response.headers.get("Content-Disposition", "")
+    )
+    token = _cache_pdf(pdf_data, _report_owner(request), filename)
 
     html = render_to_string(
         "masha/desktop_report_viewer.html",
         {
             "pdf_url": PDF_CACHE_PATH + token + "/",
+            "pdf_filename": filename or "document.pdf",
             "return_url": _report_return_url(request),
         },
         request=request,
@@ -294,9 +304,22 @@ class DesktopReportMiddleware:
         response = self.get_response(request)
 
         # رابط PDF المؤقت يجب أن يبقى ملف PDF حقيقياً داخل iframe.
+        # نحتفظ باسم الملف وترويسة filename*، ونسمح بطلب الحفظ الصريح.
         if _is_pdf_cache_request(request):
             if _is_pdf_response(response):
-                response["Content-Disposition"] = "inline"
+                content_disposition = response.headers.get(
+                    "Content-Disposition", ""
+                )
+                is_download = request.GET.get("download") == "1"
+                if not content_disposition:
+                    response["Content-Disposition"] = "inline"
+                elif (
+                    content_disposition.lower().startswith("attachment")
+                    and not is_download
+                ):
+                    response["Content-Disposition"] = (
+                        "inline" + content_disposition[len("attachment"):]
+                    )
                 response.headers.pop("X-Frame-Options", None)
                 response.xframe_options_exempt = True
             return response
@@ -327,7 +350,8 @@ def desktop_pdf_file(request, token):
             _pdf_cache.pop(token, None)
             raise Http404
 
-        pdf_data, _, owner = entry
+        pdf_data, _, owner = entry[:3]
+        filename = entry[3] if len(entry) > 3 else ""
         if owner != request_owner:
             raise Http404
 
@@ -337,7 +361,15 @@ def desktop_pdf_file(request, token):
         pdf_data,
         content_type="application/pdf",
     )
-    response["Content-Disposition"] = "inline"
+    disposition = (
+        "attachment"
+        if request.GET.get("download") == "1"
+        else "inline"
+    )
+    response["Content-Disposition"] = pdf_content_disposition(
+        filename or "document.pdf",
+        disposition=disposition,
+    )
     response["Cache-Control"] = "private, no-cache"
     response.xframe_options_exempt = True
 

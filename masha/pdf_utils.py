@@ -6,6 +6,7 @@ import base64
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 from django.conf import settings
 
@@ -475,3 +476,118 @@ def save_pdf_to_downloads(
             except Exception:
 
                 pass
+
+
+# ============================================================
+# أسماء ملفات PDF وترويسات التنزيل
+# ============================================================
+
+_INVALID_FILENAME_CHARS = frozenset('<>:"/\\|?*')
+
+
+def clean_filename_part(value, fallback=""):
+    """تنظيف جزء من اسم ملف دون إضافة امتداد PDF إليه."""
+
+    try:
+        value = "" if value is None else str(value)
+        value = "".join(
+            char
+            for char in value
+            if ord(char) >= 32 and char not in _INVALID_FILENAME_CHARS
+        )
+        value = value.strip().rstrip(" .")
+        if value:
+            return value
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        return "" if fallback is None else str(fallback).strip().rstrip(" .")
+    except (TypeError, ValueError):
+        return ""
+
+
+def clean_pdf_filename(filename):
+    """إرجاع اسم PDF آمناً مع امتداد واحد فقط."""
+
+    filename = clean_filename_part(filename) or "document"
+    if not filename.lower().endswith(".pdf"):
+        filename += ".pdf"
+    return filename
+
+
+def report_pdf_filename(person_name, report_type, request_id):
+    """بناء اسم التقرير من صاحب الطلب ونوعه ورقم الطلب."""
+
+    request_id = clean_filename_part(request_id) or "unknown"
+    fallback_name = "id_" + request_id
+    person_name = clean_filename_part(person_name) or fallback_name
+
+    # لا نسمح بتمرير اسم مستخدم فيه امتداد PDF من نسخة قديمة إلى هذا الدال.
+    if person_name.lower().endswith(".pdf"):
+        person_name = person_name[:-4].rstrip(" .") or fallback_name
+
+    report_type = clean_filename_part(report_type) or "تقرير"
+    return clean_pdf_filename(
+        "{}_{}_{}".format(person_name, report_type, request_id)
+    )
+
+
+def pdf_content_disposition(filename, disposition="inline"):
+    """بناء ترويسة ASCII آمنة مع الاسم العربي في filename*."""
+
+    filename = clean_pdf_filename(filename)
+    disposition = str(disposition).strip().lower()
+    if disposition not in ("inline", "attachment"):
+        raise ValueError("Unsupported PDF disposition")
+
+    try:
+        # بعض العملاء القديمة لا تدعم filename*. نستخدم بديلاً ASCII فقط
+        # عندما يمكن تمثيل الاسم نفسه، ولا نضع نصاً عربياً خاماً في الترويسة.
+        fallback = filename.encode("ascii").decode("ascii")
+        fallback = fallback.replace('"', "_").replace("\\", "_")
+    except UnicodeEncodeError:
+        fallback = "document.pdf"
+
+    encoded_filename = quote(filename, safe="")
+    return (
+        '{0}; filename="{1}"; '
+        "filename*=UTF-8''{2}"
+    ).format(disposition, fallback, encoded_filename)
+
+
+def pdf_filename_from_content_disposition(value):
+    """استعادة اسم PDF الأصلي من ترويسة استجابة سابقة."""
+
+    if not value:
+        return ""
+
+    # filename* له الأولوية لأنه يحتوي على الاسم UTF-8 الكامل.
+    match = re.search(
+        r"(?:^|;)\s*filename\*\s*=\s*([^;]+)",
+        value,
+        flags=re.IGNORECASE,
+    )
+    if match:
+        raw_value = match.group(1).strip().strip('"')
+        if "''" in raw_value:
+            raw_value = raw_value.split("''", 1)[1]
+        elif raw_value.count("'") >= 2:
+            raw_value = raw_value.split("'", 2)[2]
+        try:
+            raw_value = unquote(raw_value)
+        except (TypeError, ValueError):
+            pass
+        return clean_pdf_filename(raw_value) if raw_value else ""
+
+    match = re.search(
+        r'(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;]*))',
+        value,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return ""
+
+    raw_value = match.group(1) if match.group(1) is not None else match.group(2)
+    raw_value = raw_value.strip()
+    return clean_pdf_filename(raw_value) if raw_value else ""

@@ -6,6 +6,11 @@ from types import SimpleNamespace
 from django.http import Http404, HttpResponse
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
+from masha.pdf_utils import (
+    pdf_content_disposition,
+    pdf_filename_from_content_disposition,
+)
+
 from .desktop_reports import (
     DESKTOP_SESSION_COOKIE,
     RETURN_URL_COOKIE,
@@ -41,12 +46,19 @@ class DesktopReportMiddlewareTests(SimpleTestCase):
         request.COOKIES[DESKTOP_SESSION_COOKIE] = "desktop-secret"
         return request
 
-    def _pdf_response(self, disposition="inline"):
+    def _pdf_response(
+        self,
+        disposition="inline",
+        filename="أحمد_تقرير_1.pdf",
+    ):
         response = HttpResponse(
             b"%PDF-1.4 desktop report",
             content_type="application/pdf",
         )
-        response["Content-Disposition"] = disposition + '; filename="report.pdf"'
+        response["Content-Disposition"] = pdf_content_disposition(
+            filename,
+            disposition=disposition,
+        )
         return response
 
     def test_pdf_viewer_has_back_link_and_serves_original_pdf(self):
@@ -61,6 +73,8 @@ class DesktopReportMiddlewareTests(SimpleTestCase):
 
         self.assertEqual(viewer.status_code, 200)
         self.assertIn("رجوع", body)
+        self.assertIn("حفظ PDF", body)
+        self.assertIn('download="أحمد_تقرير_1.pdf"', body)
         self.assertIn('href="/masha/print_report/"', body)
         self.assertEqual(viewer.cookies["report-session"].value, "kept")
 
@@ -73,8 +87,39 @@ class DesktopReportMiddlewareTests(SimpleTestCase):
         pdf = desktop_pdf_file(pdf_request, token)
         self.assertEqual(pdf.content, original.content)
         self.assertEqual(pdf.headers["Content-Type"], "application/pdf")
-        self.assertEqual(pdf.headers["Content-Disposition"], "inline")
+        self.assertTrue(
+            pdf.headers["Content-Disposition"].startswith("inline")
+        )
+        self.assertEqual(
+            pdf_filename_from_content_disposition(
+                pdf.headers["Content-Disposition"]
+            ),
+            "أحمد_تقرير_1.pdf",
+        )
         self.assertTrue(pdf.xframe_options_exempt)
+
+    def test_explicit_save_keeps_person_filename(self):
+        request = self._request()
+        filename = "سارة_طلب_42.pdf"
+        original = self._pdf_response(filename=filename)
+        viewer = DesktopReportMiddleware(lambda _: original)(request)
+        pdf_path = re.search(rb'src="([^"]+)"', viewer.content).group(1).decode()
+        token = pdf_path.rstrip("/").rsplit("/", 1)[-1]
+
+        download_request = self._request(pdf_path + "?download=1")
+        response = DesktopReportMiddleware(
+            lambda _: desktop_pdf_file(download_request, token)
+        )(download_request)
+
+        self.assertTrue(
+            response.headers["Content-Disposition"].startswith("attachment")
+        )
+        self.assertEqual(
+            pdf_filename_from_content_disposition(
+                response.headers["Content-Disposition"]
+            ),
+            filename,
+        )
 
     def test_remembered_source_is_used_when_referer_is_missing(self):
         request = self._request()
