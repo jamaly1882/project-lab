@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>عرض التقرير</title>
+    <title>{{ pdf_filename|default:"document.pdf" }}</title>
     <style>
         html, body {
             width: 100%;
@@ -45,6 +45,11 @@
             background: #ffe36e;
             color: #122062;
         }
+        .report-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
         .report-frame {
             width: 100%;
             flex: 1;
@@ -57,7 +62,10 @@
 <body>
     <header class="report-toolbar">
         <h1>عرض التقرير</h1>
-        <a id="report-back" class="report-back" href="{{ return_url }}">رجوع</a>
+        <div class="report-actions">
+            <a id="report-save" class="report-back" href="{{ pdf_url }}?download=1" download="{{ pdf_filename|default:'document.pdf' }}">حفظ PDF</a>
+            <a id="report-back" class="report-back" href="{{ return_url }}">رجوع</a>
+        </div>
     </header>
     <iframe
         class="report-frame"
