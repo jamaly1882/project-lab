@@ -2,7 +2,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
-import shutil
 
 from PyInstaller.utils.hooks import (
     collect_submodules,
@@ -26,53 +25,10 @@ DIST_DIR = os.path.join(
     "dist"
 )
 
-
-# ============================================================
-# CLEAN OLD LOGS FROM DIST
-# ============================================================
-
-def remove_old_logs_from_dist():
-
-    """
-    حذف مجلدات logs القديمة من dist فقط.
-    لا يحذف سجلات المشروع الأصلية.
-    """
-
-    if not os.path.isdir(DIST_DIR):
-        return
-
-    for root, dirs, files in os.walk(
-        DIST_DIR,
-        topdown=True
-    ):
-
-        for dirname in list(dirs):
-
-            if dirname.lower() == "logs":
-
-                logs_path = os.path.join(
-                    root,
-                    dirname
-                )
-
-                try:
-                    shutil.rmtree(logs_path)
-
-                    print(
-                        f"[CLEAN LOGS] Removed: {logs_path}"
-                    )
-
-                except Exception as exc:
-
-                    print(
-                        f"[CLEAN LOGS] Failed: "
-                        f"{logs_path} ({exc})"
-                    )
-
-                dirs.remove(dirname)
-
-
-remove_old_logs_from_dist()
+BUILD_DIR = os.path.join(
+    PROJECT,
+    "build"
+)
 
 
 # ============================================================
@@ -445,6 +401,10 @@ hiddenimports.append(
     "erea.desktop_security"
 )
 
+hiddenimports.append(
+    "erea.desktop_webview"
+)
+
 hiddenimports += collect_submodules(
     "masha"
 )
@@ -468,6 +428,17 @@ hiddenimports += collect_submodules(
 hiddenimports += collect_submodules(
     "webview"
 )
+
+# نسخة EXE على Windows تحتاج إلى تضمين محرك WebView2 الأصلي
+# حتى لا يحاول pywebview فتح الرابط في متصفح النظام.
+if os.name == "nt":
+    hiddenimports += [
+        "clr",
+        "clr_loader",
+        "webview.platforms.winforms",
+        "webview.platforms.edgechromium",
+        "webview.platforms.mshtml",
+    ]
 
 hiddenimports += collect_submodules(
     "django_auto_logout"
@@ -635,9 +606,57 @@ def _hide_database_files(base_dir):
         _hide_path(candidate)
 
 
+def _hide_tree(path):
+    """إخفاء شجرة ملفات كاملة دون حذفها."""
+
+    for root, dirs, files in os.walk(path):
+        for dirname in dirs:
+            _hide_path(os.path.join(root, dirname))
+
+        for filename in files:
+            _hide_path(os.path.join(root, filename))
+
+    _hide_path(path)
+
+
+def hide_logs_in_directory(base_dir):
+    """إخفاء مجلدات logs وملفات .log داخل مجلد البناء."""
+
+    if not os.path.isdir(base_dir):
+        return
+
+    if os.path.basename(
+        os.path.normpath(base_dir)
+    ).lower() == "logs":
+        _hide_tree(base_dir)
+        return
+
+    for root, dirs, files in os.walk(base_dir):
+        for dirname in list(dirs):
+            if dirname.lower() == "logs":
+                _hide_tree(
+                    os.path.join(root, dirname)
+                )
+                dirs.remove(dirname)
+
+        for filename in files:
+            if filename.lower().endswith(".log"):
+                _hide_path(
+                    os.path.join(root, filename)
+                )
+
+
 _hide_database_files(PROJECT)
 
 _hide_database_files(DIST_DIR)
+
+# إخفاء السجلات بعد اكتمال إنشاء نسخة EXE.
+for directory in (
+    os.path.join(PROJECT, "logs"),
+    DIST_DIR,
+    BUILD_DIR,
+):
+    hide_logs_in_directory(directory)
 
 
 # ============================================================

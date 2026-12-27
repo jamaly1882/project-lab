@@ -2927,7 +2927,8 @@ def outpu_report_masah_nah_to_moatn(
 
             pdf_filename,
 
-            inline=False
+            # عرض تقرير الطباعة داخل نافذة التطبيق بدلاً من فرض تنزيله.
+            inline=True
 
         )
 
