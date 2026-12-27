@@ -11,6 +11,8 @@ import threading
 import traceback
 import ctypes
 import sqlite3
+import secrets
+
 from pathlib import Path
 
 import webview
@@ -53,11 +55,23 @@ IS_FROZEN = bool(getattr(sys, "frozen", False))
 # ============================================================
 
 if IS_FROZEN:
-    EXE_DIR = os.path.dirname(os.path.abspath(sys.executable))
-    BUNDLE_DIR = os.path.abspath(getattr(sys, "_MEIPASS", EXE_DIR))
+
+    EXE_DIR = os.path.dirname(
+        os.path.abspath(sys.executable)
+    )
+
+    BUNDLE_DIR = os.path.abspath(
+        getattr(sys, "_MEIPASS", EXE_DIR)
+    )
+
 else:
-    EXE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+    EXE_DIR = os.path.dirname(
+        os.path.abspath(__file__)
+    )
+
     BUNDLE_DIR = EXE_DIR
+
 
 BASE_DIR = EXE_DIR
 
@@ -88,6 +102,7 @@ if BASE_DIR not in sys.path:
 # ============================================================
 
 if IS_FROZEN:
+
     LOCAL_APP_DATA = os.environ.get(
         "LOCALAPPDATA",
         os.path.join(
@@ -97,15 +112,26 @@ if IS_FROZEN:
         )
     )
 
-    APP_DATA_DIR = os.path.join(
+    EREA_APP_DATA_ROOT = os.path.join(
         LOCAL_APP_DATA,
-        "Erea",
+        "Erea"
+    )
+
+    APP_DATA_DIR = os.path.join(
+        EREA_APP_DATA_ROOT,
         "data"
     )
+
 else:
+
+    EREA_APP_DATA_ROOT = BASE_DIR
     APP_DATA_DIR = BASE_DIR
 
-os.makedirs(APP_DATA_DIR, exist_ok=True)
+
+os.makedirs(
+    APP_DATA_DIR,
+    exist_ok=True
+)
 
 
 # ============================================================
@@ -119,6 +145,7 @@ def hide_windows_path(path):
         return False
 
     try:
+
         if not os.path.exists(path):
             return False
 
@@ -147,9 +174,8 @@ def hide_windows_path(path):
 # ============================================================
 
 if IS_FROZEN:
-    EREA_PARENT_DIR = os.path.dirname(APP_DATA_DIR)
 
-    hide_windows_path(EREA_PARENT_DIR)
+    hide_windows_path(EREA_APP_DATA_ROOT)
     hide_windows_path(APP_DATA_DIR)
 
 
@@ -162,104 +188,41 @@ DATABASE_PATH = os.path.join(
     "db.sqlite3"
 )
 
+
+# ============================================================
+# INITIAL DATABASE
+# SUPPORT SPEC SNAPSHOT FIRST
+# FALLBACK TO db.sqlite3
+# ============================================================
+
 INITIAL_DATABASE_PATH = os.path.join(
     BUNDLE_DIR,
-    "db.sqlite3"
+    ".db_seed_snapshot.sqlite3"
 )
 
+if not os.path.isfile(INITIAL_DATABASE_PATH):
 
-def hide_database_files():
-    """إخفاء قاعدة البيانات وملفات SQLite الجانبية إن وُجدت."""
-
-    for candidate in (
-        DATABASE_PATH,
-        DATABASE_PATH + "-wal",
-        DATABASE_PATH + "-shm",
-        DATABASE_PATH + "-journal",
-    ):
-        hide_windows_path(candidate)
-
-
-def _read_seed_id(db_path):
-    """قراءة بصمة بذرة البناء من قاعدة بيانات (أو None إن لم توجد)."""
-
-    try:
-        uri = Path(db_path).resolve().as_uri() + "?mode=ro"
-        connection = sqlite3.connect(uri, uri=True)
-        try:
-            row = connection.execute(
-                "SELECT value FROM _erea_seed_info WHERE key = 'seed_id'"
-            ).fetchone()
-            return row[0] if row else None
-        finally:
-            connection.close()
-    except Exception:
-        return None
-
-
-def backup_existing_database():
-    """نسخة احتياطية متسقة من قاعدة الجهاز الحالية قبل استبدالها ببذرة البناء."""
-
-    try:
-        os.makedirs(BACKUP_PATH, exist_ok=True)
-
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = os.path.join(
-            BACKUP_PATH,
-            f"db_before_seed_{stamp}.sqlite3"
-        )
-
-        try:
-            source = sqlite3.connect(DATABASE_PATH)
-            try:
-                destination = sqlite3.connect(backup_path)
-                try:
-                    with destination:
-                        source.backup(destination)
-                finally:
-                    destination.close()
-            finally:
-                source.close()
-        except Exception:
-            shutil.copy2(DATABASE_PATH, backup_path)
-
-        write_log(f"DATABASE BACKUP BEFORE SEED REFRESH: {backup_path}")
-        return backup_path
-
-    except Exception:
-        write_log("ERROR BACKUP EXISTING DATABASE")
-        write_log(traceback.format_exc())
-        return None
-
-MEDIA_PATH = os.path.join(
-    BASE_DIR,
-    "media"
-)
-
-INITIAL_MEDIA_IMAGES_PATH = os.path.join(
-    BUNDLE_DIR,
-    "media",
-    "images"
-)
-
-MEDIA_IMAGES_PATH = os.path.join(
-    MEDIA_PATH,
-    "images"
-)
+    INITIAL_DATABASE_PATH = os.path.join(
+        BUNDLE_DIR,
+        "db.sqlite3"
+    )
 
 
 # ============================================================
 # BACKUP PATH
-# EXE: APPDATA
-# DEVELOPMENT: PROJECT
+# EXE: LOCALAPPDATA\Erea\data\backup
+# DEVELOPMENT: PROJECT\backup
 # ============================================================
 
 if IS_FROZEN:
+
     BACKUP_PATH = os.path.join(
         APP_DATA_DIR,
         "backup"
     )
+
 else:
+
     BACKUP_PATH = os.path.join(
         BASE_DIR,
         "backup"
@@ -276,9 +239,46 @@ STATIC_PATH = os.path.join(
     "static"
 )
 
-LOG_PATH = os.path.join(
+
+# ============================================================
+# LOG PATH
+# EXE: LOCALAPPDATA\Erea\logs
+# DEVELOPMENT: PROJECT\logs
+# ============================================================
+
+if IS_FROZEN:
+
+    LOG_PATH = os.path.join(
+        EREA_APP_DATA_ROOT,
+        "logs"
+    )
+
+else:
+
+    LOG_PATH = os.path.join(
+        BASE_DIR,
+        "logs"
+    )
+
+
+# ============================================================
+# MEDIA PATHS
+# ============================================================
+
+MEDIA_PATH = os.path.join(
     BASE_DIR,
-    "logs"
+    "media"
+)
+
+INITIAL_MEDIA_IMAGES_PATH = os.path.join(
+    BUNDLE_DIR,
+    "media",
+    "images"
+)
+
+MEDIA_IMAGES_PATH = os.path.join(
+    MEDIA_PATH,
+    "images"
 )
 
 
@@ -299,9 +299,59 @@ LOG_FILE = os.path.join(
 )
 
 
-def write_log(message):
+# ============================================================
+# HIDE LOGS
+# ============================================================
+
+def hide_logs_folder():
+    """
+    إخفاء مجلد السجلات وملفاته في Windows.
+    لا تحذف هذه الدالة أي ملف.
+    """
+
+    if not IS_FROZEN or os.name != "nt":
+        return
+
     try:
-        os.makedirs(LOG_PATH, exist_ok=True)
+
+        if not os.path.isdir(LOG_PATH):
+            return
+
+        for root, dirs, files in os.walk(LOG_PATH):
+
+            for dirname in dirs:
+
+                hide_windows_path(
+                    os.path.join(root, dirname)
+                )
+
+            for filename in files:
+
+                hide_windows_path(
+                    os.path.join(root, filename)
+                )
+
+        hide_windows_path(LOG_PATH)
+
+    except Exception:
+        pass
+
+
+# ============================================================
+# WRITE LOG
+# ============================================================
+
+def write_log(message):
+    """
+    كتابة السجل دون تسجيل رمز الدخول أو عنوان URL الحامل له.
+    """
+
+    try:
+
+        os.makedirs(
+            LOG_PATH,
+            exist_ok=True
+        )
 
         timestamp = datetime.datetime.now().strftime(
             "%Y-%m-%d %H:%M:%S"
@@ -314,11 +364,13 @@ def write_log(message):
             "a",
             encoding="utf-8"
         ) as f:
+
             f.write(text + "\n")
 
-        # إخفاء ملف السجل بعد إنشائه مع إبقاء التسجيل فعالاً.
         if IS_FROZEN:
+
             hide_windows_path(LOG_FILE)
+            hide_windows_path(LOG_PATH)
 
     except Exception:
         pass
@@ -342,67 +394,210 @@ def prepare_directories():
     ]
 
     for directory in directories:
+
         try:
-            os.makedirs(directory, exist_ok=True)
+
+            os.makedirs(
+                directory,
+                exist_ok=True
+            )
 
         except Exception:
+
             write_log("ERROR CREATING DIRECTORY")
             write_log(directory)
             write_log(traceback.format_exc())
 
-    # إخفاء مجلدات البيانات والنسخ الاحتياطية والسجلات
     if IS_FROZEN:
-        hide_windows_path(os.path.dirname(APP_DATA_DIR))
+
+        hide_windows_path(EREA_APP_DATA_ROOT)
         hide_windows_path(APP_DATA_DIR)
         hide_windows_path(BACKUP_PATH)
-        hide_windows_path(LOG_PATH)
-        hide_windows_path(LOG_FILE)
 
-        # إخفاء جميع ملفات السجلات داخل مجلد logs
-        try:
-            for filename in os.listdir(LOG_PATH):
-                hide_windows_path(os.path.join(LOG_PATH, filename))
-        except Exception:
-            pass
+        hide_logs_folder()
 
 
 # ============================================================
-# DATABASE
+# DATABASE HELPERS
+# ============================================================
+
+def hide_database_files():
+    """إخفاء قاعدة البيانات وملفات SQLite الجانبية."""
+
+    for candidate in (
+        DATABASE_PATH,
+        DATABASE_PATH + "-wal",
+        DATABASE_PATH + "-shm",
+        DATABASE_PATH + "-journal",
+    ):
+
+        hide_windows_path(candidate)
+
+
+def _read_seed_id(db_path):
+    """قراءة بصمة بذرة البناء من قاعدة البيانات."""
+
+    try:
+
+        if not db_path or not os.path.isfile(db_path):
+            return None
+
+        uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+
+        connection = sqlite3.connect(
+            uri,
+            uri=True
+        )
+
+        try:
+
+            row = connection.execute(
+                """
+                SELECT value
+                FROM _erea_seed_info
+                WHERE key = 'seed_id'
+                """
+            ).fetchone()
+
+            return row[0] if row else None
+
+        finally:
+
+            connection.close()
+
+    except Exception:
+
+        return None
+
+
+def backup_existing_database():
+    """
+    إنشاء نسخة احتياطية متسقة من قاعدة الجهاز
+    قبل استبدالها ببذرة البناء.
+    """
+
+    try:
+
+        os.makedirs(
+            BACKUP_PATH,
+            exist_ok=True
+        )
+
+        stamp = datetime.datetime.now().strftime(
+            "%Y%m%d_%H%M%S"
+        )
+
+        backup_path = os.path.join(
+            BACKUP_PATH,
+            f"db_before_seed_{stamp}.sqlite3"
+        )
+
+        try:
+
+            source = sqlite3.connect(DATABASE_PATH)
+
+            try:
+
+                destination = sqlite3.connect(
+                    backup_path
+                )
+
+                try:
+
+                    with destination:
+                        source.backup(destination)
+
+                finally:
+
+                    destination.close()
+
+            finally:
+
+                source.close()
+
+        except Exception:
+
+            shutil.copy2(
+                DATABASE_PATH,
+                backup_path
+            )
+
+        if IS_FROZEN:
+
+            hide_windows_path(backup_path)
+            hide_windows_path(BACKUP_PATH)
+
+        write_log(
+            f"DATABASE BACKUP BEFORE SEED REFRESH: {backup_path}"
+        )
+
+        return backup_path
+
+    except Exception:
+
+        write_log("ERROR BACKUP EXISTING DATABASE")
+        write_log(traceback.format_exc())
+
+        return None
+
+
+# ============================================================
+# DATABASE PREPARATION
 # ============================================================
 
 def prepare_database():
 
     try:
+
         write_log("================================")
         write_log("PREPARE DATABASE")
         write_log(f"DATABASE_PATH = {DATABASE_PATH}")
+
         write_log(
             f"INITIAL_DATABASE_PATH = {INITIAL_DATABASE_PATH}"
         )
 
-        # قاعدة البيانات موجودة بالفعل
+        # قاعدة بيانات الجهاز موجودة بالفعل.
         if os.path.isfile(DATABASE_PATH):
+
             write_log("DATABASE ALREADY EXISTS")
 
-            # إن اختلفت بصمة القاعدة المضمّنة في الـ EXE عن بصمة قاعدة
-            # الجهاز، فبيانات المشروع تغيّرت منذ البناء السابق (حذفًا أو
-            # إضافة) ويجب أن تطابقها قاعدة الجهاز: نُبقي نسخة احتياطية
-            # من القديمة ثم نستبدلها بالبذرة الجديدة. وإن تساوت البصمة
-            # نبقي بيانات الجهاز كما هي (قد يكون المستخدم أدخل بيانات).
-            bundled_seed_id = _read_seed_id(INITIAL_DATABASE_PATH)
-            existing_seed_id = _read_seed_id(DATABASE_PATH)
+            bundled_seed_id = _read_seed_id(
+                INITIAL_DATABASE_PATH
+            )
 
-            if bundled_seed_id is not None and existing_seed_id != bundled_seed_id and os.path.isfile(INITIAL_DATABASE_PATH):
+            existing_seed_id = _read_seed_id(
+                DATABASE_PATH
+            )
+
+            if (
+                bundled_seed_id is not None
+                and existing_seed_id != bundled_seed_id
+                and os.path.isfile(INITIAL_DATABASE_PATH)
+            ):
+
                 write_log(
-                    f"SEED CHANGED: existing={existing_seed_id} bundled={bundled_seed_id}"
+                    "SEED CHANGED: "
+                    f"existing={existing_seed_id} "
+                    f"bundled={bundled_seed_id}"
                 )
 
+                # إنشاء نسخة احتياطية قبل الاستبدال.
                 backup_existing_database()
 
-                # إزالة ملفات WAL/SHM القديمة حتى لا تُعاد على القاعدة الجديدة
-                for suffix in ("-wal", "-shm", "-journal"):
+                # إزالة ملفات SQLite الجانبية القديمة.
+                for suffix in (
+                    "-wal",
+                    "-shm",
+                    "-journal"
+                ):
+
                     try:
-                        os.remove(DATABASE_PATH + suffix)
+
+                        os.remove(
+                            DATABASE_PATH + suffix
+                        )
+
                     except OSError:
                         pass
 
@@ -411,18 +606,22 @@ def prepare_database():
                     DATABASE_PATH
                 )
 
-                write_log("INITIAL DATABASE COPIED (SEED REFRESH)")
+                write_log(
+                    "INITIAL DATABASE COPIED (SEED REFRESH)"
+                )
 
             hide_database_files()
 
             return True
 
-        # قاعدة البيانات الأولية غير موجودة
+        # قاعدة البناء الأولية غير موجودة.
         if not os.path.isfile(INITIAL_DATABASE_PATH):
+
             write_log("INITIAL DATABASE NOT FOUND")
+
             return False
 
-        # نسخ قاعدة البيانات الأولية
+        # نسخ قاعدة البيانات الأولية.
         shutil.copy2(
             INITIAL_DATABASE_PATH,
             DATABASE_PATH
@@ -432,14 +631,15 @@ def prepare_database():
         write_log(f"FROM: {INITIAL_DATABASE_PATH}")
         write_log(f"TO: {DATABASE_PATH}")
 
-        # إخفاء ملف قاعدة البيانات وملفاته الجانبية
         hide_database_files()
 
         return True
 
     except Exception:
+
         write_log("ERROR prepare_database")
         write_log(traceback.format_exc())
+
         return False
 
 
@@ -450,6 +650,7 @@ def prepare_database():
 def prepare_media_images():
 
     try:
+
         os.makedirs(
             MEDIA_IMAGES_PATH,
             exist_ok=True
@@ -457,11 +658,19 @@ def prepare_media_images():
 
         write_log("================================")
         write_log("PREPARE MEDIA IMAGES")
-        write_log(f"INITIAL = {INITIAL_MEDIA_IMAGES_PATH}")
-        write_log(f"DESTINATION = {MEDIA_IMAGES_PATH}")
+
+        write_log(
+            f"INITIAL = {INITIAL_MEDIA_IMAGES_PATH}"
+        )
+
+        write_log(
+            f"DESTINATION = {MEDIA_IMAGES_PATH}"
+        )
 
         if not os.path.isdir(INITIAL_MEDIA_IMAGES_PATH):
+
             write_log("NO INITIAL MEDIA IMAGES")
+
             return True
 
         copied_count = 0
@@ -471,6 +680,7 @@ def prepare_media_images():
         for root, dirs, files in os.walk(
             INITIAL_MEDIA_IMAGES_PATH
         ):
+
             for filename in files:
 
                 source = os.path.join(
@@ -497,13 +707,14 @@ def prepare_media_images():
                     exist_ok=True
                 )
 
-                # الصورة موجودة
                 if os.path.isfile(destination):
+
                     skipped_count += 1
+
                     continue
 
-                # نسخ الصورة
                 try:
+
                     shutil.copy2(
                         source,
                         destination
@@ -515,11 +726,16 @@ def prepare_media_images():
                     write_log(f"TO: {destination}")
 
                 except Exception:
+
                     error_count += 1
 
                     write_log("ERROR COPYING IMAGE")
                     write_log(f"SOURCE: {source}")
-                    write_log(f"DESTINATION: {destination}")
+
+                    write_log(
+                        f"DESTINATION: {destination}"
+                    )
+
                     write_log(traceback.format_exc())
 
         write_log("================================")
@@ -531,8 +747,10 @@ def prepare_media_images():
         return error_count == 0
 
     except Exception:
+
         write_log("ERROR prepare_media_images")
         write_log(traceback.format_exc())
+
         return False
 
 
@@ -543,7 +761,7 @@ def prepare_media_images():
 def check_wkhtmltopdf():
 
     candidates = [
-        # داخل PyInstaller
+
         os.path.join(
             BUNDLE_DIR,
             "wkhtmltopdf",
@@ -551,7 +769,6 @@ def check_wkhtmltopdf():
             "wkhtmltopdf.exe"
         ),
 
-        # بجانب EXE
         os.path.join(
             BASE_DIR,
             "wkhtmltopdf",
@@ -559,7 +776,6 @@ def check_wkhtmltopdf():
             "wkhtmltopdf.exe"
         ),
 
-        # تثبيت النظام
         r"C:\wkhtmltopdf\bin\wkhtmltopdf.exe",
     ]
 
@@ -567,6 +783,7 @@ def check_wkhtmltopdf():
     write_log("CHECK WKHTMLTOPDF")
 
     for path in candidates:
+
         write_log(f"CHECK WKHTML: {path}")
 
         if os.path.isfile(path):
@@ -581,6 +798,7 @@ def check_wkhtmltopdf():
             )
 
             if wkhtml_dir not in current_path:
+
                 os.environ["PATH"] = (
                     wkhtml_dir
                     + os.pathsep
@@ -603,10 +821,13 @@ def check_wkhtmltopdf():
 def backup_database():
 
     try:
+
         if not os.path.isfile(DATABASE_PATH):
+
             write_log(
                 "BACKUP SKIPPED - DATABASE NOT FOUND"
             )
+
             return False
 
         os.makedirs(
@@ -614,7 +835,6 @@ def backup_database():
             exist_ok=True
         )
 
-        # إخفاء مجلد النسخ الاحتياطية في EXE
         if IS_FROZEN:
             hide_windows_path(BACKUP_PATH)
 
@@ -627,12 +847,37 @@ def backup_database():
             f"db_{timestamp}.sqlite3"
         )
 
-        shutil.copy2(
-            DATABASE_PATH,
-            backup_file
-        )
+        # استخدام SQLite Backup API لنسخة متسقة.
+        try:
 
-        # إخفاء نسخة قاعدة البيانات الاحتياطية
+            source = sqlite3.connect(DATABASE_PATH)
+
+            try:
+
+                destination = sqlite3.connect(
+                    backup_file
+                )
+
+                try:
+
+                    with destination:
+                        source.backup(destination)
+
+                finally:
+
+                    destination.close()
+
+            finally:
+
+                source.close()
+
+        except Exception:
+
+            shutil.copy2(
+                DATABASE_PATH,
+                backup_file
+            )
+
         if IS_FROZEN:
             hide_windows_path(backup_file)
 
@@ -640,23 +885,29 @@ def backup_database():
             f"BACKUP CREATED: {backup_file}"
         )
 
-        # الاحتفاظ بآخر 5 نسخ
+        # الاحتفاظ بآخر خمس نسخ.
         backups = sorted(
             [
                 os.path.join(BACKUP_PATH, name)
                 for name in os.listdir(BACKUP_PATH)
                 if name.lower().endswith(".sqlite3")
             ],
-            key=lambda p: os.path.getmtime(p),
+            key=lambda path: os.path.getmtime(path),
             reverse=True
         )
 
         for old_file in backups[5:]:
+
             try:
+
                 os.remove(old_file)
-                write_log(f"OLD BACKUP REMOVED: {old_file}")
+
+                write_log(
+                    f"OLD BACKUP REMOVED: {old_file}"
+                )
 
             except Exception:
+
                 write_log(
                     f"FAILED TO REMOVE BACKUP: {old_file}"
                 )
@@ -664,20 +915,21 @@ def backup_database():
         return True
 
     except Exception:
+
         write_log("ERROR backup_database")
         write_log(traceback.format_exc())
+
         return False
 
 
 # ============================================================
 # MIGRATE DATABASE
-# قاعدة البيانات المضمّنة قد تكون أقدم من آخر الترحيلات (مثلاً
-# عمود easting_1)، فنطبّق الترحيلات على قاعدة الجهاز قبل تشغيل Django
 # ============================================================
 
 def migrate_database():
 
     try:
+
         os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
         os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
 
@@ -695,20 +947,28 @@ def migrate_database():
         ])
 
         write_log("DATABASE MIGRATED")
+
         return True
 
     except SystemExit as exc:
 
         if exc.code in (None, 0):
+
             write_log("DATABASE MIGRATED")
+
             return True
 
-        write_log(f"MIGRATE EXIT CODE = {exc.code}")
+        write_log(
+            f"MIGRATE EXIT CODE = {exc.code}"
+        )
+
         return False
 
     except Exception:
+
         write_log("ERROR MIGRATE DATABASE")
         write_log(traceback.format_exc())
+
         return False
 
 
@@ -721,16 +981,15 @@ def start_django():
     django_start_time = time.time()
 
     try:
-        os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
 
-        # تأكيد تمرير مسار قاعدة البيانات
+        os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
         os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
 
         write_log("================================")
         write_log("START DJANGO")
 
         write_log(
-            f"DJANGO SETTINGS = "
+            "DJANGO SETTINGS = "
             f"{os.environ.get('DJANGO_SETTINGS_MODULE')}"
         )
 
@@ -753,10 +1012,12 @@ def start_django():
         ])
 
     except Exception:
+
         write_log("ERROR DJANGO")
         write_log(traceback.format_exc())
 
     finally:
+
         elapsed = time.time() - django_start_time
 
         write_log(
@@ -780,6 +1041,7 @@ def wait_for_django(timeout=60):
         sock = None
 
         try:
+
             sock = socket.socket(
                 socket.AF_INET,
                 socket.SOCK_STREAM
@@ -795,17 +1057,22 @@ def wait_for_django(timeout=60):
             sock = None
 
             if result == 0:
+
                 elapsed = time.time() - start
 
                 write_log("DJANGO PORT READY")
                 write_log(f"PORT = {PORT}")
-                write_log(f"READY AFTER {elapsed:.2f} SEC")
+
+                write_log(
+                    f"READY AFTER {elapsed:.2f} SEC"
+                )
 
                 return True
 
         except Exception:
 
             if sock is not None:
+
                 try:
                     sock.close()
                 except Exception:
@@ -816,7 +1083,10 @@ def wait_for_django(timeout=60):
     elapsed = time.time() - start
 
     write_log("DJANGO PORT TIMEOUT")
-    write_log(f"TIMEOUT AFTER {elapsed:.2f} SEC")
+
+    write_log(
+        f"TIMEOUT AFTER {elapsed:.2f} SEC"
+    )
 
     return False
 
@@ -828,18 +1098,53 @@ def wait_for_django(timeout=60):
 class Api:
 
     def minimize(self):
+
         try:
+
             if webview.windows:
                 webview.windows[0].minimize()
+
         except Exception:
             pass
 
     def close(self):
+
         try:
+
             if webview.windows:
                 webview.windows[0].destroy()
+
         except Exception:
             pass
+
+
+# ============================================================
+# DESKTOP ACCESS TOKEN
+# ============================================================
+
+def create_desktop_access_token():
+
+    """
+    إنشاء رمز عشوائي جديد لكل تشغيل للنسخة التنفيذية.
+
+    يجب استدعاء هذه الدالة قبل أول استيراد لإعدادات Django.
+    """
+
+    if not IS_FROZEN:
+
+        # بيئة التطوير لا تحتاج إلى رمز.
+        os.environ.pop(
+            "EREA_DESKTOP_ACCESS_TOKEN",
+            None
+        )
+
+        return ""
+
+    token = secrets.token_urlsafe(32)
+
+    os.environ["EREA_DESKTOP_ACCESS_TOKEN"] = token
+
+    return token
 
 
 # ============================================================
@@ -851,6 +1156,11 @@ def main():
     application_start = time.time()
 
     try:
+
+        # مهم جداً:
+        # إنشاء الرمز قبل استيراد Django أو تنفيذ migrate.
+        desktop_token = create_desktop_access_token()
+
         write_log("")
         write_log("================================")
         write_log("START APPLICATION")
@@ -870,34 +1180,39 @@ def main():
             f"NO_PROXY = {os.environ.get('NO_PROXY')}"
         )
 
-        # المجلدات
+        # لا نسجل قيمة desktop_token مطلقاً.
+
+        # تجهيز المجلدات.
         prepare_directories()
 
-        # قاعدة البيانات
+        # تجهيز قاعدة البيانات.
         if not prepare_database():
+
             write_log(
                 "WARNING: DATABASE PREPARATION FAILED"
             )
 
-        # الصور
+        # تجهيز الصور.
         if not prepare_media_images():
+
             write_log(
                 "WARNING: MEDIA PREPARATION FAILED"
             )
 
-        # WKHTMLTOPDF
+        # فحص WKHTMLTOPDF.
         check_wkhtmltopdf()
 
-        # النسخة الاحتياطية
+        # إنشاء نسخة احتياطية.
         backup_database()
 
-        # ترحيل قاعدة البيانات إلى آخر إصدار (بعد النسخة الاحتياطية)
+        # تطبيق الترحيلات.
         if not migrate_database():
+
             write_log(
                 "WARNING: DATABASE MIGRATION FAILED"
             )
 
-        # تشغيل Django
+        # تشغيل Django.
         write_log("CREATING DJANGO THREAD")
 
         django_thread = threading.Thread(
@@ -909,19 +1224,35 @@ def main():
 
         write_log("DJANGO THREAD STARTED")
 
-        # انتظار Django
+        # انتظار جاهزية Django.
         if not wait_for_django():
+
             write_log("DJANGO DID NOT START")
+
             return
 
-        # WebView
+        # إنشاء رابط البداية.
+        if IS_FROZEN:
+
+            start_url = (
+                f"http://127.0.0.1:{PORT}/"
+                f"?_desktop_token={desktop_token}"
+            )
+
+        else:
+
+            start_url = (
+                f"http://127.0.0.1:{PORT}/"
+            )
+
+        # WebView.
         webview_start_time = time.time()
 
         write_log("CREATING WEBVIEW WINDOW")
 
         window = webview.create_window(
             APP_NAME,
-            f"http://127.0.0.1:{PORT}/",
+            start_url,
             width=1400,
             height=900,
             resizable=True,
@@ -934,26 +1265,37 @@ def main():
 
         webview.start()
 
-        webview_elapsed = time.time() - webview_start_time
+        webview_elapsed = (
+            time.time() - webview_start_time
+        )
 
         write_log(
             f"WEBVIEW ENDED AFTER {webview_elapsed:.2f} SEC"
         )
 
     except Exception:
+
         write_log("================================")
         write_log("FATAL ERROR")
         write_log(traceback.format_exc())
 
     finally:
-        application_elapsed = time.time() - application_start
+
+        application_elapsed = (
+            time.time() - application_start
+        )
 
         write_log("================================")
+
         write_log(
-            f"APPLICATION ENDED AFTER "
+            "APPLICATION ENDED AFTER "
             f"{application_elapsed:.2f} SEC"
         )
+
         write_log("================================")
+
+        # إعادة إخفاء السجلات بعد انتهاء التطبيق.
+        hide_logs_folder()
 
 
 # ============================================================

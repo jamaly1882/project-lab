@@ -112,10 +112,22 @@ INSTALLED_APPS = [
 
 
 # ============================================================
+# DESKTOP ACCESS SECURITY
+# ============================================================
+
+DESKTOP_ACCESS_TOKEN = os.environ.get(
+    "EREA_DESKTOP_ACCESS_TOKEN",
+    ""
+).strip()
+
+
+# ============================================================
 # MIDDLEWARE
 # ============================================================
 
 MIDDLEWARE = [
+    
+    "erea.desktop_security.DesktopOnlyMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "erea.middleware.PreviewEmbedMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -323,26 +335,16 @@ for directory in [
 
 if IS_FROZEN:
 
-    # مجلد Erea داخل LocalAppData
     hide_windows_path(APP_DATA_DIR.parent)
-
-    # مجلد البيانات
     hide_windows_path(APP_DATA_DIR)
-
-    # مجلد النسخ الاحتياطية
     hide_windows_path(BACKUP_DIR)
-
-    # مجلد السجلات
     hide_windows_path(LOG_DIR)
 
-    # ملف قاعدة البيانات
     hide_windows_path(DATABASE_PATH)
 
-    # ملفات SQLite الجانبية (WAL / SHM / JOURNAL)
     for suffix in ("-wal", "-shm", "-journal"):
         hide_windows_path(str(DATABASE_PATH) + suffix)
 
-    # ملف سجل Django
     hide_windows_path(LOG_FILE)
 
 

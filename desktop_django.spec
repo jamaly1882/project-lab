@@ -1,6 +1,9 @@
+
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
+import shutil
+
 from PyInstaller.utils.hooks import (
     collect_submodules,
     collect_data_files,
@@ -18,6 +21,59 @@ DESKTOP = os.path.join(
     "desktop_django.py"
 )
 
+DIST_DIR = os.path.join(
+    PROJECT,
+    "dist"
+)
+
+
+# ============================================================
+# CLEAN OLD LOGS FROM DIST
+# ============================================================
+
+def remove_old_logs_from_dist():
+
+    """
+    حذف مجلدات logs القديمة من dist فقط.
+    لا يحذف سجلات المشروع الأصلية.
+    """
+
+    if not os.path.isdir(DIST_DIR):
+        return
+
+    for root, dirs, files in os.walk(
+        DIST_DIR,
+        topdown=True
+    ):
+
+        for dirname in list(dirs):
+
+            if dirname.lower() == "logs":
+
+                logs_path = os.path.join(
+                    root,
+                    dirname
+                )
+
+                try:
+                    shutil.rmtree(logs_path)
+
+                    print(
+                        f"[CLEAN LOGS] Removed: {logs_path}"
+                    )
+
+                except Exception as exc:
+
+                    print(
+                        f"[CLEAN LOGS] Failed: "
+                        f"{logs_path} ({exc})"
+                    )
+
+                dirs.remove(dirname)
+
+
+remove_old_logs_from_dist()
+
 
 # ============================================================
 # HELPERS
@@ -28,10 +84,7 @@ datas = []
 binaries = []
 
 
-def add_data(
-    source,
-    destination
-):
+def add_data(source, destination):
 
     if os.path.exists(source):
 
@@ -48,46 +101,35 @@ def add_data(
 # ============================================================
 
 add_data(
-
     os.path.join(
         PROJECT,
         "templates"
     ),
-
     "templates"
-
 )
 
-
 add_data(
-
     os.path.join(
         PROJECT,
         "accounts",
         "templates"
     ),
-
     os.path.join(
         "accounts",
         "templates"
     )
-
 )
 
-
 add_data(
-
     os.path.join(
         PROJECT,
         "masha",
         "templates"
     ),
-
     os.path.join(
         "masha",
         "templates"
     )
-
 )
 
 
@@ -96,14 +138,11 @@ add_data(
 # ============================================================
 
 add_data(
-
     os.path.join(
         PROJECT,
         "static_source"
     ),
-
     "static_source"
-
 )
 
 
@@ -126,31 +165,22 @@ if os.path.isdir(FONTS):
 
 # ============================================================
 # MEDIA IMAGES
-#
-# مهم جدًا
 # ============================================================
 
 MEDIA_IMAGES = os.path.join(
-
     PROJECT,
     "media",
     "images"
-
 )
 
-if os.path.isdir(
-    MEDIA_IMAGES
-):
+if os.path.isdir(MEDIA_IMAGES):
 
     add_data(
-
         MEDIA_IMAGES,
-
         os.path.join(
             "media",
             "images"
         )
-
     )
 
 
@@ -159,10 +189,8 @@ if os.path.isdir(
 # ============================================================
 
 DB_FILE = os.path.join(
-
     PROJECT,
     "db.sqlite3"
-
 )
 
 DB_SEED_SNAPSHOT = os.path.join(
@@ -171,17 +199,20 @@ DB_SEED_SNAPSHOT = os.path.join(
 )
 
 
-def _make_db_seed_snapshot(source_path, snapshot_path):
+def _make_db_seed_snapshot(
+    source_path,
+    snapshot_path
+):
+
     """
-    لقطة متسقة من قاعدة بيانات المشروع وقت البناء عبر SQLite Backup API،
-    وتشمل أي بيانات داخل WAL، ثم تُختم ببصمة (seed_id) من المحتوى المنطقي
-    حتى يستطيع الـ EXE على أجهزة أخرى معرفة هل تغيّرت بيانات المشروع
-    (حذفًا أو إضافة) مقارنة بقاعدة الجهاز الحالية.
+    إنشاء لقطة متسقة من قاعدة البيانات
+    باستخدام SQLite Backup API.
     """
 
     import datetime as _datetime
     import hashlib
     import sqlite3
+
     from pathlib import Path as _Path
 
     for candidate in (
@@ -190,67 +221,111 @@ def _make_db_seed_snapshot(source_path, snapshot_path):
         snapshot_path + "-shm",
         snapshot_path + "-journal",
     ):
+
         try:
             os.remove(candidate)
         except OSError:
             pass
 
-    source_uri = _Path(source_path).resolve().as_uri() + "?mode=ro"
+    source_uri = (
+        _Path(source_path).resolve().as_uri()
+        + "?mode=ro"
+    )
 
-    source = sqlite3.connect(source_uri, uri=True)
+    source = sqlite3.connect(
+        source_uri,
+        uri=True
+    )
+
     try:
-        snapshot = sqlite3.connect(snapshot_path)
+
+        snapshot = sqlite3.connect(
+            snapshot_path
+        )
+
         try:
+
             with snapshot:
                 source.backup(snapshot)
 
             digest = hashlib.sha256()
+
             tables = [
                 row[0]
                 for row in snapshot.execute(
-                    "SELECT name FROM sqlite_master "
-                    "WHERE type = 'table' "
-                    "AND name NOT LIKE 'sqlite_%' "
-                    "AND name != '_erea_seed_info' "
-                    "ORDER BY name"
+                    """
+                    SELECT name
+                    FROM sqlite_master
+                    WHERE type = 'table'
+                    AND name NOT LIKE 'sqlite_%'
+                    AND name != '_erea_seed_info'
+                    ORDER BY name
+                    """
                 )
             ]
+
             for table in tables:
-                digest.update(table.encode("utf-8"))
+
+                digest.update(
+                    table.encode("utf-8")
+                )
+
                 rows = snapshot.execute(
                     f'SELECT * FROM "{table}"'
                 ).fetchall()
+
                 for row in sorted(rows, key=repr):
-                    digest.update(repr(row).encode("utf-8"))
+
+                    digest.update(
+                        repr(row).encode("utf-8")
+                    )
 
             seed_id = digest.hexdigest()
 
             with snapshot:
+
                 snapshot.execute(
-                    "CREATE TABLE IF NOT EXISTS _erea_seed_info "
-                    "(key TEXT PRIMARY KEY, value TEXT)"
+                    """
+                    CREATE TABLE IF NOT EXISTS _erea_seed_info
+                    (
+                        key TEXT PRIMARY KEY,
+                        value TEXT
+                    )
+                    """
                 )
+
                 snapshot.execute(
-                    "INSERT OR REPLACE INTO _erea_seed_info (key, value) "
-                    "VALUES ('seed_id', ?)",
-                    (seed_id,),
+                    """
+                    INSERT OR REPLACE INTO _erea_seed_info
+                    (key, value)
+                    VALUES ('seed_id', ?)
+                    """,
+                    (seed_id,)
                 )
+
                 snapshot.execute(
-                    "INSERT OR REPLACE INTO _erea_seed_info (key, value) "
-                    "VALUES ('created_at', ?)",
-                    (_datetime.datetime.now().isoformat(timespec="seconds"),),
+                    """
+                    INSERT OR REPLACE INTO _erea_seed_info
+                    (key, value)
+                    VALUES ('created_at', ?)
+                    """,
+                    (
+                        _datetime.datetime.now().isoformat(
+                            timespec="seconds"
+                        ),
+                    )
                 )
+
         finally:
             snapshot.close()
+
     finally:
         source.close()
 
     return seed_id
 
 
-if os.path.isfile(
-    DB_FILE
-):
+if os.path.isfile(DB_FILE):
 
     try:
 
@@ -259,7 +334,10 @@ if os.path.isfile(
             DB_SEED_SNAPSHOT
         )
 
-        print(f"[DB SEED] {_seed_id[:16]} -> {DB_SEED_SNAPSHOT}")
+        print(
+            f"[DB SEED] {_seed_id[:16]} "
+            f"-> {DB_SEED_SNAPSHOT}"
+        )
 
         add_data(
             DB_SEED_SNAPSHOT,
@@ -268,7 +346,10 @@ if os.path.isfile(
 
     except Exception as _exc:
 
-        print(f"[DB SEED] WARNING: snapshot failed ({_exc}); bundling db.sqlite3 directly")
+        print(
+            "[DB SEED] WARNING: snapshot failed "
+            f"({_exc}); bundling db.sqlite3 directly"
+        )
 
         add_data(
             DB_FILE,
@@ -281,20 +362,13 @@ if os.path.isfile(
 # ============================================================
 
 WKHTML_DIR = os.path.join(
-
     PROJECT,
     "wkhtmltopdf"
-
 )
 
+if os.path.isdir(WKHTML_DIR):
 
-if os.path.isdir(
-    WKHTML_DIR
-):
-
-    for root, dirs, files in os.walk(
-        WKHTML_DIR
-    ):
+    for root, dirs, files in os.walk(WKHTML_DIR):
 
         relative = os.path.relpath(
             root,
@@ -302,13 +376,10 @@ if os.path.isdir(
         )
 
         destination = os.path.join(
-
             "wkhtmltopdf",
-
             ""
             if relative == "."
             else relative
-
         )
 
         for filename in files:
@@ -362,13 +433,16 @@ except Exception:
 
 hiddenimports = []
 
-
 hiddenimports += collect_submodules(
     "django"
 )
 
 hiddenimports += collect_submodules(
     "erea"
+)
+
+hiddenimports.append(
+    "erea.desktop_security"
 )
 
 hiddenimports += collect_submodules(
@@ -411,37 +485,24 @@ hiddenimports += collect_submodules(
 def unique_items(items):
 
     result = []
-
     seen = set()
 
     for item in items:
 
-        key = (
-            str(item).lower()
-        )
+        key = str(item).lower()
 
         if key in seen:
-
             continue
 
         seen.add(key)
-
         result.append(item)
 
     return result
 
 
-datas = unique_items(
-    datas
-)
-
-binaries = unique_items(
-    binaries
-)
-
-hiddenimports = unique_items(
-    hiddenimports
-)
+datas = unique_items(datas)
+binaries = unique_items(binaries)
+hiddenimports = unique_items(hiddenimports)
 
 
 # ============================================================
@@ -480,11 +541,8 @@ a = Analysis(
 # ============================================================
 
 pyz = PYZ(
-
     a.pure,
-
     a.zipped_data,
-
 )
 
 
@@ -520,49 +578,47 @@ exe = EXE(
 
 
 # ============================================================
-# HIDE DATABASE + LOGS AFTER BUILD (WINDOWS)
+# HIDE DATABASE FILES
 # ============================================================
-# عند تنفيذ أمر البناء:
-#   python -m PyInstaller --clean --noconfirm desktop_django.spec
-# تُخفى قاعدة البيانات وملفات logs (سمة الإخفاء في Windows)
-# في مجلد المشروع ومجلد الإخراج إن وُجدت فيهما.
 
-
-def _hide_path_after_build(path):
+def _hide_path(path):
 
     try:
 
-        if os.name != "nt" or not os.path.exists(path):
+        if os.name != "nt":
+            return False
+
+        if not os.path.exists(path):
             return False
 
         import ctypes
 
         FILE_ATTRIBUTE_HIDDEN = 0x02
 
-        attributes = ctypes.windll.kernel32.GetFileAttributesW(
-            str(path)
+        attributes = (
+            ctypes.windll.kernel32.GetFileAttributesW(
+                str(path)
+            )
         )
 
         if attributes == -1:
             return False
 
-        result = ctypes.windll.kernel32.SetFileAttributesW(
-            str(path),
-            attributes | FILE_ATTRIBUTE_HIDDEN
+        result = (
+            ctypes.windll.kernel32.SetFileAttributesW(
+                str(path),
+                attributes | FILE_ATTRIBUTE_HIDDEN
+            )
         )
-
-        if result:
-            print(f"[HIDE] {path}")
 
         return bool(result)
 
-    except Exception as exc:
+    except Exception:
 
-        print(f"[HIDE] تعذر الإخفاء: {path} ({exc})")
         return False
 
 
-def _hide_database_and_logs(base_dir):
+def _hide_database_files(base_dir):
 
     db_path = os.path.join(
         base_dir,
@@ -575,40 +631,20 @@ def _hide_database_and_logs(base_dir):
         db_path + "-shm",
         db_path + "-journal",
     ):
-        _hide_path_after_build(candidate)
 
-    logs_dir = os.path.join(
-        base_dir,
-        "logs"
-    )
-
-    if os.path.isdir(logs_dir):
-
-        for root, _dirs, files in os.walk(logs_dir):
-
-            for filename in files:
-
-                _hide_path_after_build(
-                    os.path.join(root, filename)
-                )
-
-        _hide_path_after_build(logs_dir)
+        _hide_path(candidate)
 
 
-_hide_database_and_logs(PROJECT)
+_hide_database_files(PROJECT)
 
-for _dist_dir in (
-    os.path.join(PROJECT, "dist"),
-    os.path.join(PROJECT, "dist", "نظام_المساحة"),
-    os.path.join(PROJECT, "dist", "desktop_django"),
-):
-
-    if os.path.isdir(_dist_dir):
-        _hide_database_and_logs(_dist_dir)
+_hide_database_files(DIST_DIR)
 
 
-# حذف لقطة البذرة المؤقتة بعد اكتمال البناء
-for _candidate in (
+# ============================================================
+# REMOVE TEMPORARY DATABASE SNAPSHOT
+# ============================================================
+
+for candidate in (
     DB_SEED_SNAPSHOT,
     DB_SEED_SNAPSHOT + "-wal",
     DB_SEED_SNAPSHOT + "-shm",
@@ -616,6 +652,7 @@ for _candidate in (
 ):
 
     try:
-        os.remove(_candidate)
+        os.remove(candidate)
+
     except OSError:
         pass

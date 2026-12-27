@@ -188,17 +188,17 @@ input[type="checkbox"]:checked + label span::after {
           <div class="col-md-6 coordinate-group" dir="rtl">
             <label>إحداثيات الشمال (3 خانات، 7 أرقام لكل خانة): <span style="color: red; font-size: 1.5em;">*</span></label>
             <div class="coordinate-parts" dir="ltr">
-              <input type="text" name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" required aria-required="true" inputmode="numeric" aria-label="الخانة الأولى من الشمال" placeholder="1234567">
-              <input type="text" name="northing_2" id="northing-part-2" class="form-control coordinate-part" maxlength="7" required aria-required="true" inputmode="numeric" aria-label="الخانة الثانية من الشمال" placeholder="1234567">
-              <input type="text" name="northing_3" id="northing-part-3" class="form-control coordinate-part" maxlength="7" required aria-required="true" inputmode="numeric" aria-label="الخانة الثالثة من الشمال" placeholder="1234567">
+              <input type="text" name="northing_1" id="northing-part-1" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الأولى من الشمال" placeholder="1234567">
+              <input type="text" name="northing_2" id="northing-part-2" class="form-control coordinate-part" maxlength="7"  inputmode="numeric" aria-label="الخانة الثانية من الشمال" placeholder="1234567">
+              <input type="text" name="northing_3" id="northing-part-3" class="form-control coordinate-part" maxlength="7" inputmode="numeric" aria-label="الخانة الثالثة من الشمال" placeholder="1234567">
             </div>
           </div>
           <div class="col-md-6 coordinate-group" dir="rtl">
             <label>إحداثيات الشرق (3 خانات، 6 أرقام لكل خانة): <span style="color: red; font-size: 1.5em;">*</span></label>
             <div class="coordinate-parts" dir="ltr">
-              <input type="text" name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" required aria-required="true" inputmode="numeric" aria-label="الخانة الأولى من الشرق" placeholder="123456">
-              <input type="text" name="easting_2" id="easting-part-2" class="form-control coordinate-part" maxlength="6" required aria-required="true" inputmode="numeric" aria-label="الخانة الثانية من الشرق" placeholder="123456">
-              <input type="text" name="easting_3" id="easting-part-3" class="form-control coordinate-part" maxlength="6" required aria-required="true" inputmode="numeric" aria-label="الخانة الثالثة من الشرق" placeholder="123456">
+              <input type="text" name="easting_1" id="easting-part-1" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الأولى من الشرق" placeholder="123456">
+              <input type="text" name="easting_2" id="easting-part-2" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الثانية من الشرق" placeholder="123456">
+              <input type="text" name="easting_3" id="easting-part-3" class="form-control coordinate-part" maxlength="6" inputmode="numeric" aria-label="الخانة الثالثة من الشرق" placeholder="123456">
             </div>
           </div>
         </div>
@@ -370,277 +370,859 @@ input[type="checkbox"]:checked + label span::after {
 
 
     <script src="{% static 'assets/js/jquery-3.6.0.min.js' %}"> </script>
-
 <script>
-$(document).ready(function(){
+$(document).ready(function () {
+
     const form = $('#aqt_abd_nah');
     const csrftoken = $('[name=csrfmiddlewaretoken]').val();
 
+    // =====================================
+    // حالة نظام الإسقاط
+    // =====================================
+    let projectionConfirmed = false;
+    let waitingForProjection = false;
+    let applyingProjection = false;
+    let isSubmitting = false;
+
+    // =====================================
     // إعداد CSRF لـ Django
+    // =====================================
     $.ajaxSetup({
-        headers: { "X-CSRFToken": csrftoken }
+        headers: {
+            "X-CSRFToken": csrftoken
+        }
     });
 
-    // 🔹 دالة عرض تنبيه
+    // =====================================
+    // دالة عرض التنبيهات
+    // =====================================
     function msg(type, text) {
+
         Swal.fire({
             icon: type,
             title: 'تنبيه',
             text: text,
             confirmButtonText: 'موافق'
         });
+
     }
 
-    // 🔹 إعادة تعيين الحدود
+    // =====================================
+    // أنواع الإسقاط التي تحتاج إحداثيات
+    // =====================================
+    const coordinateMapTypes = [
+        "معالم",
+        "إحداثيات",
+        "صورة جوية"
+    ];
+
+    // =====================================
+    // تحديث الحقول حسب نظام الإسقاط
+    // =====================================
+    function updateCoordinateFields() {
+
+        const selectedType = $('#location_arth').val();
+
+        const isCoordinates = coordinateMapTypes.includes(selectedType);
+
+        $('#coord-fields').toggle(isCoordinates);
+
+        $('#hid_map_location').val(selectedType || '');
+
+    }
+
+    // =====================================
+    // طلب تحديد نظام الإسقاط
+    // تظهر فقط عند الضغط على إضافة التقرير
+    // =====================================
+    function askProjectionSystem(onConfirmed) {
+
+        if (waitingForProjection) {
+            return;
+        }
+
+        const projectionOptions = {};
+
+        // جلب الخيارات من القائمة الأصلية
+        $('#location_arth option').each(function () {
+
+            const value = $(this).val();
+            const text = $(this).text().trim();
+
+            if (
+                value &&
+                value !== "اختيار" &&
+                text !== "اختيار"
+            ) {
+
+                projectionOptions[value] = text;
+
+            }
+
+        });
+
+        // التأكد من وجود خيارات
+        if (Object.keys(projectionOptions).length === 0) {
+
+            waitingForProjection = false;
+
+            msg(
+                'error',
+                'لم يتم العثور على خيارات نظام الإسقاط'
+            );
+
+            return;
+
+        }
+
+        waitingForProjection = true;
+
+        Swal.fire({
+
+            title: 'تحديد نظام الإسقاط',
+
+            text: 'يرجى تحديد نظام الإسقاط قبل إضافة التقرير',
+
+            icon: 'info',
+
+            input: 'select',
+
+            inputOptions: projectionOptions,
+
+            inputPlaceholder: 'اختر نظام الإسقاط',
+
+            inputValue: '',
+
+            confirmButtonText: 'اعتماد ومتابعة',
+
+            showCancelButton: true,
+
+            cancelButtonText: 'إلغاء',
+
+            allowOutsideClick: false,
+
+            allowEscapeKey: false,
+
+            inputValidator: function (value) {
+
+                if (!value) {
+
+                    return 'يجب تحديد نظام الإسقاط أولاً';
+
+                }
+
+            }
+
+        }).then(function (result) {
+
+            waitingForProjection = false;
+
+            if (!result.isConfirmed || !result.value) {
+                return;
+            }
+
+            // منع تغيير الاعتماد أثناء تحديث القائمة
+            applyingProjection = true;
+
+            // تحديث القائمة الأصلية
+            $('#location_arth')
+                .val(result.value)
+                .trigger('change');
+
+            // تحديث الحقل المخفي
+            $('#hid_map_location').val(result.value);
+
+            applyingProjection = false;
+
+            // اعتماد نظام الإسقاط
+            projectionConfirmed = true;
+
+            // تنفيذ الإجراء المطلوب بعد الاعتماد
+            if (typeof onConfirmed === 'function') {
+
+                onConfirmed();
+
+            }
+
+        }).catch(function (error) {
+
+            waitingForProjection = false;
+
+            console.error('Projection error:', error);
+
+        });
+
+    }
+
+    // =====================================
+    // إعادة تعيين أخطاء الحقول
+    // =====================================
     function resetBorders() {
-        form.find('input, select').removeClass('input-error');
-        $('#trhl_masah_report').removeClass('checkbox-error');
+
+        form.find('input, select, textarea')
+            .removeClass('input-error');
+
+        $('#trhl_masah_report')
+            .removeClass('checkbox-error');
+
     }
 
-    // 🔹 دالة تحقق عامة
+    // =====================================
+    // دالة التحقق العامة
+    // =====================================
     function check(val, selector, message) {
-        if (!val || val === "اختيار") {
-            $(selector).addClass('input-error').focus();
+
+        if (
+            val === null ||
+            val === undefined ||
+            val === '' ||
+            val === "اختيار"
+        ) {
+
+            $(selector)
+                .addClass('input-error')
+                .focus();
+
             msg('warning', message);
+
+            return false;
+
+        }
+
+        return true;
+
+    }
+
+    // =====================================
+    // تقسيم الإحداثيات والانتقال للخانة التالية
+    // =====================================
+    document.querySelectorAll(".coordinate-part").forEach(function (input) {
+
+        input.addEventListener("input", function () {
+
+            this.value = this.value
+                .replace(/\D/g, "")
+                .slice(0, Number(this.maxLength));
+
+            if (this.value.length === Number(this.maxLength)) {
+
+                const parts = this.parentElement.querySelectorAll(
+                    ".coordinate-part"
+                );
+
+                const next = parts[
+                    Array.prototype.indexOf.call(parts, this) + 1
+                ];
+
+                if (next) {
+
+                    next.focus();
+
+                }
+
+            }
+
+        });
+
+    });
+
+    // =====================================
+    // تغيير نظام الإسقاط
+    // =====================================
+    $('#location_arth').on('change', function () {
+
+        updateCoordinateFields();
+
+        // إذا غيّر المستخدم النظام بنفسه
+        // نلغي الاعتماد السابق
+        if (!applyingProjection) {
+
+            projectionConfirmed = false;
+
+        }
+
+    });
+
+    // تحديث حالة الإحداثيات عند تحميل الصفحة
+    // دون فتح نافذة اختيار الإسقاط
+    updateCoordinateFields();
+
+    // =====================================
+    // منع إدخال الحدود قبل اختيار نظام الإسقاط
+    // لا تظهر نافذة الإسقاط عند الضغط على الرابط
+    // =====================================
+    document.querySelectorAll(
+        'a[href*="/add_locatios_shift_to_report_masah/"]'
+    ).forEach(function (link) {
+
+        link.addEventListener("click", function (event) {
+
+            const selectedProjection = $('#location_arth').val();
+
+            if (
+                !selectedProjection ||
+                selectedProjection === "اختيار"
+            ) {
+
+                event.preventDefault();
+
+                msg(
+                    'warning',
+                    'يرجى اختيار نظام الإسقاط أولاً قبل إدخال الحدود'
+                );
+
+                $('#location_arth').addClass('input-error').focus();
+
+                return false;
+
+            }
+
+            // تحديث الحقل المخفي قبل الانتقال
+            $('#hid_map_location').val(selectedProjection);
+
+        });
+
+    });
+
+    // =====================================
+    // إزالة خطأ checkbox عند التحديد
+    // =====================================
+    $('#trhl_masah_report').on('change', function () {
+
+        if ($(this).is(':checked')) {
+
+            $(this).removeClass('checkbox-error');
+
+        }
+
+    });
+
+    // =====================================
+    // عند إرسال النموذج
+    // =====================================
+    form.on('submit', function (e) {
+
+        e.preventDefault();
+
+        // منع إرسال أكثر من طلب في الوقت نفسه
+        if (isSubmitting) {
             return false;
         }
-        return true;
-    }
 
-function checkCoord(val, selector, message) {
-    val = val.trim();
+        // =====================================
+        // التأكد من اعتماد نظام الإسقاط
+        // =====================================
+        if (!projectionConfirmed) {
 
-    // يجب أن يكون الرقم مكوناً من 6 أرقام بالضبط
-    if (!/^\d{6}$/.test(val)) {
-        $(selector).addClass('input-error').focus();
+            if (!waitingForProjection) {
 
-        msg(
-            'warning',
-            message + ' (يجب أن يكون 6 أرقام بالضبط)'
-        );
+                askProjectionSystem(function () {
 
-        return false;
-    }
+                    // إعادة إرسال النموذج بعد اعتماد الإسقاط
+                    form.trigger('submit');
 
-    return true;
-}
+                });
 
-    // تقسيم كل إحداثي إلى ثلاث خانات رقمية مع الانتقال للخانة التالية.
-    document.querySelectorAll(".coordinate-part").forEach(function (input) {
-        input.addEventListener("input", function () {
-            this.value = this.value.replace(/\D/g, "").slice(0, Number(this.maxLength));
-            if (this.value.length === Number(this.maxLength)) {
-                const parts = this.parentElement.querySelectorAll(".coordinate-part");
-                const next = parts[Array.prototype.indexOf.call(parts, this) + 1];
-                if (next) next.focus();
             }
-        });
-    });
 
-    // إظهار حقول الشرق والشمال وتحديث نوع الإسقاط المرسل للخادم.
-    // خانات الشرق والشمال الست إلزامية لأنواع الإسقاط: معالم أو إحداثيات أو صورة جوية.
-    const coordinateMapTypes = ["معالم", "إحداثيات", "صورة جوية"];
-    $("#location_arth").change(function(){
-        const isCoordinates = coordinateMapTypes.includes($(this).val());
-        $("#coord-fields").toggle(isCoordinates);
-        $("#hid_map_location").val($(this).val());
-    });
+            return false;
 
-    // قبل إدخال الحدود: يجب تحديد نوع الإسقاط أولاً وعدم تركه فارغاً.
-    document.querySelectorAll('a[href*="/add_locatios_shift_to_report_masah/"]').forEach(function (link) {
-        link.addEventListener("click", function (event) {
-            if (!$('#location_arth').val()) {
-                event.preventDefault();
-                msg('warning', 'يرجى تحديد نوع الإسقاط أولاً قبل إدخال الحدود');
-                $('#location_arth').focus();
-            }
-        });
-    });
-
-    // 🔹 checkbox إزالة الخطأ عند التحديد
-    $('#trhl_masah_report').change(function(){
-        if($(this).is(':checked')){
-            $(this).removeClass('checkbox-error');
         }
-    });
 
-    // 🔹 عند إرسال النموذج
-    form.on('submit', function(e){
-        e.preventDefault();
         resetBorders();
 
         let typeSeol = $('#type_seol').val();
+
         let typeKah = $('#type_kah').val();
 
-        // ✅ التحقق من بيانات الإسقاط
-        if(!check($('#location_arth').val(), '#location_arth', 'يرجى اختيار نظام الإسقاط')) return;
-        if(!check($('#e_11').val(), '#e_11', 'يرجى إدخال مساحة صحيحة')) return;
-        if(isNaN(parseFloat($('#e_11').val()))){
-            $('#e_11').addClass('input-error').focus();
-            return msg('warning', 'المساحة يجب أن تكون رقم');
+        // =====================================
+        // التحقق من نظام الإسقاط
+        // =====================================
+        if (!check(
+            $('#location_arth').val(),
+            '#location_arth',
+            'يرجى اختيار نظام الإسقاط'
+        )) {
+
+            return false;
+
         }
 
-        // التحقق من كل خانة مستقلة دون دمجها مع الخانات الأخرى.
+        // =====================================
+        // التحقق من المساحة
+        // =====================================
+        if (!check(
+            $('#e_11').val(),
+            '#e_11',
+            'يرجى إدخال مساحة صحيحة'
+        )) {
+
+            return false;
+
+        }
+
+        if (isNaN(parseFloat($('#e_11').val()))) {
+
+            $('#e_11')
+                .addClass('input-error')
+                .focus();
+
+            msg('warning', 'المساحة يجب أن تكون رقم');
+
+            return false;
+
+        }
+
+        // =====================================
+        // التحقق من الإحداثيات
+        // =====================================
         if (coordinateMapTypes.includes($('#location_arth').val())) {
-            // الخانات الست (3 خانات شرق + 3 خانات شمال) إلزامية كاملةً لهذه الأنواع.
+
             const northingFields = [
-                '#northing-part-1', '#northing-part-2', '#northing-part-3'
+                '#northing-part-1',
+                '#northing-part-2',
+                '#northing-part-3'
             ];
+
             const eastingFields = [
-                '#easting-part-1', '#easting-part-2', '#easting-part-3'
+                '#easting-part-1',
+                '#easting-part-2',
+                '#easting-part-3'
             ];
-            const missingField = northingFields.concat(eastingFields).find(function (selector) {
-                return $(selector).val().trim() === "";
-            });
+
+            // التحقق من عدم وجود خانات فارغة
+            const missingField = northingFields.concat(eastingFields).find(
+                function (selector) {
+
+                    return String($(selector).val() || '').trim() === '';
+
+                }
+            );
+
             if (missingField) {
-                $(missingField).addClass('input-error').focus();
-                return msg('warning', 'يجب إدخال جميع خانات الشرق (3 خانات) والشمال (3 خانات) عند اختيار معالم أو إحداثيات أو صورة جوية');
+
+                $(missingField)
+                    .addClass('input-error')
+                    .focus();
+
+                msg(
+                    'warning',
+                    'يجب إدخال جميع خانات الشرق (3 خانات) والشمال (3 خانات) عند اختيار معالم أو إحداثيات أو صورة جوية'
+                );
+
+                return false;
+
             }
 
-            const invalidNorthing = northingFields.find(function (selector) {
-                const value = $(selector).val().trim();
-                return !/^[0-9]{7}$/.test(value);
-            });
-            const invalidEasting = eastingFields.find(function (selector) {
-                const value = $(selector).val().trim();
-                return !/^[0-9]{6}$/.test(value);
-            });
+            // التحقق من خانات الشمال: 7 أرقام
+            const invalidNorthing = northingFields.find(
+                function (selector) {
+
+                    const value = String($(selector).val() || '').trim();
+
+                    return !/^[0-9]{7}$/.test(value);
+
+                }
+            );
+
+            // التحقق من خانات الشرق: 6 أرقام
+            const invalidEasting = eastingFields.find(
+                function (selector) {
+
+                    const value = String($(selector).val() || '').trim();
+
+                    return !/^[0-9]{6}$/.test(value);
+
+                }
+            );
 
             if (invalidNorthing) {
-                alert('خانات الشمال يجب أن تكون 7 أرقام بالضبط');
-                $(invalidNorthing).focus();
-                return;
+
+                $(invalidNorthing)
+                    .addClass('input-error')
+                    .focus();
+
+                msg(
+                    'warning',
+                    'خانات الشمال يجب أن تكون 7 أرقام بالضبط'
+                );
+
+                return false;
+
             }
+
             if (invalidEasting) {
-                alert('خانات الشرق يجب أن تكون 6 أرقام بالضبط');
-                $(invalidEasting).focus();
-                return;
+
+                $(invalidEasting)
+                    .addClass('input-error')
+                    .focus();
+
+                msg(
+                    'warning',
+                    'خانات الشرق يجب أن تكون 6 أرقام بالضبط'
+                );
+
+                return false;
+
             }
-        }
-        // ✅ بيانات البلوك
-        if(!check($('#type_block').val(), '#type_block', 'يرجى اختيار نوع البلوك')) return;
-        if(!check($('#mnsobe').val(), '#mnsobe', 'يرجى تحديد منسوب الشارع')) return;
-        if(!check(typeSeol, '#type_seol', 'يرجى اختيار موقع الأرض من مجرى السيول')) return;
-        if(!check(typeKah, '#type_kah', 'يرجى اختيار موقع الأرض من خطوط الضغط العالي')) return;
-        if(!check($('#type_natural').val(), '#type_natural', 'يرجى اختيار طبيعة موقع الأرض')) return;
 
-        // ✅ بيانات الموقع
-     
-        if(!check($('#unit').val(), '#unit', 'يرجى اختيار وحدة الجوار')) return;
-
-        // ✅ تحقق من الملفات
-        let file_kroki = $('#mahther_line')[0].files[0];
-        let file_location = $('#location_a')[0].files[0];
-
-        if(!file_kroki){
-            $('#mahther_line').addClass('input-error');
-            return msg('warning', 'يرجى رفع صورة معاينة الموقع');
-        }
-        if(!file_location){
-            $('#location_a').addClass('input-error');
-            return msg('warning', 'يرجى رفع صورة الكروكي');
         }
 
-        // ✅ التحقق من رأي المهندس
-        if(typeSeol === 'داخل مجرى السيول' || typeKah === 'داخل خطوط الضغط العالي'){
-           $('#opin_en')
-                .val('')
+        // =====================================
+        // بيانات البلوك
+        // =====================================
+        if (!check(
+            $('#type_block').val(),
+            '#type_block',
+            'يرجى اختيار نوع البلوك'
+        )) {
+
+            return false;
+
+        }
+
+        if (!check(
+            $('#mnsobe').val(),
+            '#mnsobe',
+            'يرجى تحديد منسوب الشارع'
+        )) {
+
+            return false;
+
+        }
+
+        if (!check(
+            typeSeol,
+            '#type_seol',
+            'يرجى اختيار موقع الأرض من مجرى السيول'
+        )) {
+
+            return false;
+
+        }
+
+        if (!check(
+            typeKah,
+            '#type_kah',
+            'يرجى اختيار موقع الأرض من خطوط الضغط العالي'
+        )) {
+
+            return false;
+
+        }
+
+        if (!check(
+            $('#type_natural').val(),
+            '#type_natural',
+            'يرجى اختيار طبيعة موقع الأرض'
+        )) {
+
+            return false;
+
+        }
+
+        // =====================================
+        // بيانات الموقع
+        // =====================================
+        if (!check(
+            $('#unit').val(),
+            '#unit',
+            'يرجى اختيار وحدة الجوار'
+        )) {
+
+            return false;
+
+        }
+
+        // =====================================
+        // التحقق من الملفات
+        // =====================================
+        const krokiInput = $('#mahther_line')[0];
+
+        const locationInput = $('#location_a')[0];
+
+        if (!krokiInput || !krokiInput.files.length) {
+
+            $('#mahther_line')
+                .addClass('input-error')
+                .focus();
+
+            msg('warning', 'يرجى رفع صورة معاينة الموقع');
+
+            return false;
+
+        }
+
+        if (!locationInput || !locationInput.files.length) {
+
+            $('#location_a')
+                .addClass('input-error')
+                .focus();
+
+            msg('warning', 'يرجى رفع صورة الكروكي');
+
+            return false;
+
+        }
+
+        let file_kroki = krokiInput.files[0];
+
+        let file_location = locationInput.files[0];
+
+        // =====================================
+        // التحقق من رأي المهندس
+        // =====================================
+        if (
+            typeSeol === 'داخل مجرى السيول' ||
+            typeKah === 'داخل خطوط الضغط العالي'
+        ) {
+
             $('#opin_en')
                 .val('الأرض غير سليمة')
                 .prop('readonly', true)
                 .removeClass('input-error');
+
             msg('warning', 'رأي المهندس: الأرض غير سليمة');
+
         } else {
-            $('#opin_en').prop('readonly', false).removeClass('input-error');
+
+            $('#opin_en')
+                .prop('readonly', false)
+                .removeClass('input-error');
 
             let opinion = $('#opin_en').val().trim();
-            if(opinion === '' || opinion === 'الأرض غير سليمة'){
-                $('#opin_en').addClass('input-error').focus();
-                return msg('warning', 'يرجى كتابة رأي المهندس');
+
+            if (
+                opinion === '' ||
+                opinion === 'الأرض غير سليمة'
+            ) {
+
+                $('#opin_en')
+                    .addClass('input-error')
+                    .focus();
+
+                msg('warning', 'يرجى كتابة رأي المهندس');
+
+                return false;
+
             }
-            if(!/^[ء-ي\s]+$/.test(opinion)){
-                $('#opin_en').addClass('input-error').focus();
-                return msg('warning', 'يجب أن يكون رأي المهندس باللغة العربية فقط');
+
+            if (!/^[ء-ي\s]+$/.test(opinion)) {
+
+                $('#opin_en')
+                    .addClass('input-error')
+                    .focus();
+
+                msg(
+                    'warning',
+                    'يجب أن يكون رأي المهندس باللغة العربية فقط'
+                );
+
+                return false;
+
             }
+
         }
 
-        // ✅ تحقق من الترحيل
+        // =====================================
+        // التحقق من الترحيل
+        // =====================================
         let trhl = $('#trhl_masah_report').is(':checked');
-        if(!trhl){
-            $('#trhl_masah_report').addClass('checkbox-error');
-            return msg('warning', 'يرجى وضع إشارة صح على (الترحيل)');
+
+        if (!trhl) {
+
+            $('#trhl_masah_report')
+                .addClass('checkbox-error');
+
+            msg(
+                'warning',
+                'يرجى وضع إشارة صح على (الترحيل)'
+            );
+
+            return false;
+
         }
 
-        // ✅ إنشاء FormData
+        // =====================================
+        // إنشاء FormData
+        // =====================================
         let formData = new FormData(this);
-        formData.set('tr_masah', trhl ? 'منجزة' : '');
-        formData.set('hid_gata', $('#hid_gata').val());
-        formData.set('mnsobe', $('#mnsobe').val());
-        formData.set('opin_en', $('#opin_en').val());
-        formData.set('hid_map_location', $('#hid_map_location').val());
-        formData.set('hid_block', $('#hid_block').val());
-        formData.set('hid_nat', $('#hid_nat').val());
-        formData.set('hid_kah', $('#hid_kah').val());
-        formData.set('hid_seol', $('#hid_seol').val());
-        formData.set('mahther_line', file_kroki);
-        formData.set('location_a', file_location);
 
-        // ✅ إرسال البيانات عبر AJAX
+        formData.set(
+            'tr_masah',
+            trhl ? 'منجزة' : ''
+        );
+
+        formData.set(
+            'hid_gata',
+            $('#hid_gata').val()
+        );
+
+        formData.set(
+            'mnsobe',
+            $('#mnsobe').val()
+        );
+
+        formData.set(
+            'opin_en',
+            $('#opin_en').val()
+        );
+
+        formData.set(
+            'hid_map_location',
+            $('#hid_map_location').val()
+        );
+
+        formData.set(
+            'hid_block',
+            $('#hid_block').val()
+        );
+
+        formData.set(
+            'hid_nat',
+            $('#hid_nat').val()
+        );
+
+        formData.set(
+            'hid_kah',
+            $('#hid_kah').val()
+        );
+
+        formData.set(
+            'hid_seol',
+            $('#hid_seol').val()
+        );
+
+        formData.set(
+            'mahther_line',
+            file_kroki
+        );
+
+        formData.set(
+            'location_a',
+            file_location
+        );
+
+        // =====================================
+        // تجهيز رابط الإرسال
+        // =====================================
         let id_11 = $('#id_11').val();
+
         let redirectUrl = $('#redirect-url').data('url');
 
+        if (!id_11) {
+
+            msg('error', 'لم يتم العثور على رقم التقرير');
+
+            return false;
+
+        }
+
+        // =====================================
+        // إرسال البيانات عبر AJAX
+        // =====================================
+        isSubmitting = true;
+
         $.ajax({
+
             url: '/masha/add_abade_report_masahi/' + id_11,
+
             method: 'POST',
+
             data: formData,
+
             processData: false,
+
             contentType: false,
-            success: function(){
+
+            success: function (response) {
+
                 Swal.fire({
-                    icon:'success',
-                    title:'تم بنجاح',
-                    text:'تم إدخال التقرير بنجاح'
-                }).then(()=> window.location.href = redirectUrl);
+
+                    icon: 'success',
+
+                    title: 'تم بنجاح',
+
+                    text: 'تم إدخال التقرير بنجاح',
+
+                    confirmButtonText: 'موافق'
+
+                }).then(function () {
+
+                    if (redirectUrl) {
+
+                        window.location.href = redirectUrl;
+
+                    } else {
+
+                        window.location.reload();
+
+                    }
+
+                });
+
             },
-            error: function(xhr, status, error){
-    msg('error', 'حدث خطأ أثناء الإرسال، الرجاء المحاولة لاحقاً');
-    console.error('Status:', status);
-    console.error('Error:', error);
-    console.error('Response:', xhr.responseText);
-}
+
+            error: function (xhr, status, error) {
+
+                isSubmitting = false;
+
+                msg(
+                    'error',
+                    'حدث خطأ أثناء الإرسال، الرجاء المحاولة لاحقاً'
+                );
+
+                console.error('Status:', status);
+
+                console.error('Error:', error);
+
+                console.error('Response:', xhr.responseText);
+
+            }
+
         });
+
+        return false;
+
     });
 
+    // =====================================
+    // تحديث الحقول المخفية
+    // =====================================
 
+    $('#unit').on('change', function () {
 
+        $('#hid_gata').val($(this).val());
 
+    });
 
- $('#unit').change(function() {
-    var selectedOption = $(this).val();
-   $('#hid_gata').val(selectedOption);
+    $('#type_block').on('change', function () {
+
+        $('#hid_block').val($(this).val());
+
+    });
+
+    $('#type_seol').on('change', function () {
+
+        $('#hid_seol').val($(this).val());
+
+    });
+
+    $('#type_kah').on('change', function () {
+
+        $('#hid_kah').val($(this).val());
+
+    });
+
+    $('#type_natural').on('change', function () {
+
+        $('#hid_nat').val($(this).val());
+
+    });
+
 });
- $('#type_block').change(function() {
-    var selectedOption = $(this).val();
-   $('#hid_block').val(selectedOption);
-});
- $('#type_seol').change(function() {
-    var selectedOption = $(this).val();
-   $('#hid_seol').val(selectedOption);
-});
- $('#type_kah').change(function() {
-    var selectedOption = $(this).val();
-   $('#hid_kah').val(selectedOption);
-});
- $('#type_natural').change(function() {
-    var selectedOption = $(this).val();
-   $('#hid_nat').val(selectedOption);
-});
 
 
-
-
-        
-});
 </script>
 
 

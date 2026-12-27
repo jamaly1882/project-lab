@@ -5851,7 +5851,7 @@ def add_locatios_shift_to_report_masah(request, id):
             zz = xx.get_street_big
             if aa is not None and mm is not None:
                 Form.objects.filter(id=xx.id).update(
-                    erea_asqt=aa,
+                    erea_asqt=round(aa),
                     width_street_big=mm,
                     width_street_big_not=zz,
                 )
