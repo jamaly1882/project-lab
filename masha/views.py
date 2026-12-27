@@ -249,12 +249,24 @@ def department_approval_required(view_func):
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path(), "accounts:login")
 
-        # مدير إدارة المساحة لا يعتمد طلبات القسم، ومن لا مديرية له لا يعتمد.
-        if get_user_role(request.user) == ROLE_AREA_MANAGER:
+        role = get_user_role(request.user)
+
+        # الاعتماد لمنسق القسم أو المهندس ممنوع حتى لو كانا مرتبطين
+        # بالمديرية نفسها. المدير العام لا يحل محل رئيس القسم في هذا المسار.
+        if role == ROLE_AREA_MANAGER:
             return render(request, "masha/no_permission.html", status=403)
-        if is_manager(request.user) or _user_in_scope(request.user):
-            return view_func(request, *args, **kwargs)
-        return render(request, "masha/no_permission.html", status=403)
+        if role and role != ROLE_DEPARTMENT_HEAD:
+            return render(request, "masha/no_permission.html", status=403)
+
+        # رئيس القسم يجب أن يكون مرتبطاً بمديرية فعلية. حسابات staff
+        # العامة تحتفظ بصلاحيات الإدارة، لكن أي مستخدم عادي مرتبط بمديرية
+        # لا يصبح مؤمناً للمعاملات لمجرد وجود نطاق له.
+        if role == ROLE_DEPARTMENT_HEAD:
+            if not _user_in_scope(request.user):
+                return render(request, "masha/no_permission.html", status=403)
+        elif not is_manager(request.user):
+            return render(request, "masha/no_permission.html", status=403)
+        return view_func(request, *args, **kwargs)
 
     return _wrapped
 
@@ -2979,6 +2991,7 @@ def outpu_report_masah_nah_to_moatn(
 # إصدار الاستمارة - تقرير
 # ============================================================
 
+@mahfth_screen_required
 def asder_astmart_location_report(
     request,
     id
@@ -2990,10 +3003,7 @@ def asder_astmart_location_report(
         # جلب الطلب
         # ====================================================
 
-        form = get_object_or_404(
-            Form,
-            id=id
-        )
+        form = scoped_form_or_404(request, id)
 
         # ====================================================
         # تسجيل الإصدار
@@ -3089,6 +3099,7 @@ def asder_astmart_location_report(
 # إصدار الاستمارة
 # ============================================================
 
+@mahfth_screen_required
 def asder_astmart_location(
     request,
     id
@@ -3100,10 +3111,7 @@ def asder_astmart_location(
         # جلب الطلب
         # ====================================================
 
-        form = get_object_or_404(
-            Form,
-            id=id
-        )
+        form = scoped_form_or_404(request, id)
 
         # ====================================================
         # تسجيل الإصدار
@@ -3309,6 +3317,7 @@ def talb_astkmal_by_manger(
 # طلب رفع مساحي لغرض البناء
 # ============================================================
 
+@coordinator_screen_required
 def tslam(
     request
 ):
@@ -3319,7 +3328,7 @@ def tslam(
         # جلب أول طلب
         # ====================================================
 
-        aa = Form.objects.first()
+        aa = filter_forms(Form.objects.all(), request.user).first()
 
         if not aa:
 
@@ -3521,6 +3530,7 @@ def rafth_astmarh_nah(
 # طلب تسليم
 # ============================================================
 
+@mahfth_screen_required
 def tslam_id(
     request,
     id
@@ -3532,10 +3542,7 @@ def tslam_id(
         # جلب الطلب
         # ====================================================
 
-        aa = get_object_or_404(
-            Form,
-            id=id
-        )
+        aa = scoped_form_or_404(request, id)
 
         # ====================================================
         # الصورة
@@ -3619,6 +3626,7 @@ def tslam_id(
 # طلب رفع مساحي استشارة
 # ============================================================
 
+@coordinator_screen_required
 def tslam_astsh(
     request
 ):
@@ -3629,7 +3637,7 @@ def tslam_astsh(
         # جلب أول سجل
         # ====================================================
 
-        aa = Form.objects.first()
+        aa = filter_forms(Form.objects.all(), request.user).first()
 
         if not aa:
 
@@ -3742,163 +3750,20 @@ def enter_data_report_masahi(request):
     
 
     return render(request,'masha/enter_data_report_masahi.html',context)
-@csrf_exempt
-
-
+@coordinator_screen_required
 def form_add_masah(request):
-    if request.method == "POST":
+    """النسخة القديمة من رابط الإدخال تستخدم التنفيذ الموحّد نفسه.
 
-        date_str = request.POST.get('date_str')
-        name = request.POST.get('name_aml')
-        asher = request.POST.get('asher')
-        service_list_form_x = request.POST.get('service_list_form_x')
-        streat_name_gr = request.POST.get('streat_name_gr')
-        hid_mah = request.POST.get('hid_mah')
-        checkbox_data = request.POST.getlist('basert')
+    واجهتا الاستشارة والبناء في القوالب ترسلان إلى هذا العنوان، لذا لا
+    نترك مساراً قديماً يحفظ المرفقات أو يقيّد المديرية بشكل مختلف.
+    """
+    response = form_add_masah_nah(request)
+    if response.status_code == 200:
+        # الواجهات القديمة تنتظر 200 فقط؛ النسخة الجديدة تعيد JSON.
+        return HttpResponse(status=200)
+    return response
 
-        img_parsone = request.FILES.get('img_parsone', "")
-        img_document = request.FILES.get('img_document', "")
 
-        hid_gata = request.POST.get('hid_gata')
-        streat_name = request.POST.get('streat_name')
-        text_36 = request.POST.get('text_36')
-        phone = request.POST.get('phone')
-
-        card_id = request.POST.get('card_id')
-        month = request.POST.get('month')
-        year = request.POST.get('year')
-        typp = request.POST.get('hid_type_document')
-
-        erea_baser = request.POST.get('erea_11')
-        document_number = request.POST.get('number_dcoum_in_t')
-        hidden_type_aqure = request.POST.get('hid_type_aqure')
-
-        name_wk = request.POST.get('f2')
-        phone_wk = request.POST.get('f4')
-        card_id_wk = request.POST.get('f6')
-
-        hid_type_form_rakash = request.POST.get('hid_type_form_rakash', '').strip()
-        hid_ansh_hdm = request.POST.get('hid_ansh_hdm', '').strip()
-
-        # المستخدم العادي لا يستطيع اختيار مديرية غير مديريته
-        mahfth, mahfth_error = resolve_mahfth_for_user(request.user, hid_mah)
-        if mahfth is None:
-            return HttpResponse(mahfth_error or "مديرية غير صحيحة", status=403)
-        typ_a = typ.objects.get(name=typp)
-
-        if hid_type_form_rakash == "صاحب الطلب" and hid_ansh_hdm != "استشارة":
-
-            f = Form.objects.create(
-                name=name,
-                asher=asher,
-                phone=phone,
-                card_id=card_id,
-                img_parsone=img_parsone,
-                img_document=img_document,
-                typ=typ_a,
-                erea_baser=erea_baser,
-                document_number=document_number,
-                typ_aqur=hidden_type_aqure,
-                saft_sahb_talab=hid_type_form_rakash,
-                ajaml=text_36,
-                month=month,
-                year=year,
-                sent_att=date_str,
-                streat_name=streat_name,
-                streat_name_gr=streat_name_gr,
-                name_wk=name,
-                card_id_wk=card_id,
-                phone_wk=phone_wk,
-                hidden_ansh_hdm=hid_ansh_hdm,
-                mahfth=mahfth
-            )
-            return HttpResponse(status=200)
-
-        elif hid_type_form_rakash == "صاحب الطلب" and hid_ansh_hdm == "استشارة":
-
-            rr = Type_talb_astshr.objects.filter(id=service_list_form_x).first() if str(service_list_form_x or '').isdigit() else None
-            f = Form.objects.create(
-                name=name,
-                phone=phone,
-                streat_name_gr=streat_name_gr,
-                asher=asher,
-                card_id=card_id,
-                erea_baser=erea_baser,
-                document_number=document_number,
-                typ_aqur=hidden_type_aqure,
-                typ=typ_a,
-                saft_sahb_talab=hid_type_form_rakash,
-                ajaml=text_36,
-                month=month,
-                year=year,
-                sent_att=date_str,
-                streat_name=streat_name,
-                type_talb_astshr=rr,
-                name_wk=name,
-                card_id_wk=card_id,
-                phone_wk=phone,
-                hidden_ansh_hdm=hid_ansh_hdm,
-                mahfth=mahfth
-            )
-            return HttpResponse(status=200)
-
-        elif hid_type_form_rakash != "صاحب الطلب" and hid_ansh_hdm != "استشارة":
-
-            f = Form.objects.create(
-                name=name,
-                mahfth=mahfth,
-                sent_att=date_str,
-                asher=asher,
-                phone=phone,
-                card_id=card_id,
-                typ=typ_a,
-                erea_baser=erea_baser,
-                document_number=document_number,
-                typ_aqur=hidden_type_aqure,
-                saft_sahb_talab=hid_type_form_rakash,
-                name_wk=name_wk,
-                phone_wk=phone_wk,
-                card_id_wk=card_id_wk,
-                month=month,
-                year=year,
-                streat_name=streat_name,
-                ajaml=text_36,
-                hidden_ansh_hdm=hid_ansh_hdm
-            )
-            return HttpResponse(status=200)
-
-        else:
-            rr = Type_talb_astshr.objects.filter(id=service_list_form_x).first() if str(service_list_form_x or '').isdigit() else None
-            f = Form.objects.create(
-                name=name,
-                streat_name_gr=streat_name_gr,
-                type_talb_astshr=rr,
-                mahfth=mahfth,
-                sent_att=date_str,
-                asher=asher,
-                phone=phone,
-                card_id=card_id,
-                erea_baser=erea_baser,
-                document_number=document_number,
-                img_parsone=img_parsone,
-                img_document=img_document,
-                typ_aqur=hidden_type_aqure,
-                saft_sahb_talab=hid_type_form_rakash,
-                name_wk=name_wk,
-                phone_wk=phone_wk,
-                card_id_wk=card_id_wk,
-                month=month,
-                year=year,
-                typ=typ_a,
-                streat_name=streat_name,
-                ajaml=text_36,
-                hidden_ansh_hdm=hid_ansh_hdm
-            )
-            return HttpResponse(status=200)
-
-        
-
-    
 def insert_to_image_talb(request):
      pass
 
@@ -3967,7 +3832,7 @@ def agree_tsrah_xx(request):
     form = filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=False, return_form=False, digital=False), request.user).order_by('-id')
     context = {'form': form, 'zz': request.user}
     return render(request, 'masha/agree_to_tsrah_kroj.html', context)
-@mahfth_screen_required
+@department_approval_required
 def add_motan_service_jamhore_to_fane(request,id):
     eng_nazol=Eng_nazol.objects.all()
 
@@ -4055,45 +3920,85 @@ def show_astmrah(request,id):
     aa = scoped_form_or_404(request, id)
     context={'aa':aa}
     return render(request,'masha/show_astmrah.html',context)
-@csrf_exempt
-@mahfth_screen_required
+@department_approval_required
 def add_unit_nah_eng_masha(request):
-    if request.method=="POST":
-        
-        rasone_rafth_maml=request.POST['rasone_rafth_maml']
-        show_astkmal_id=request.POST['show_astkmal_id']
-        eng_name=request.POST['eng_name']
-        rasone_rafth_maml=request.POST['rasone_rafth_maml']
-        ex = request.POST.get('ex')
-        number=request.POST['number']
-        form = scoped_form_or_404(request, number)
-        if ex =='منجزة':
-            form.sender=request.user
-            form.is_readt=True
-            form.show_tasrah_karoj=True
-            form.angaz_1=ex
-            form.eng_nazol=eng_name
-            form.save()
-            return HttpResponse(status=200)
-        elif ex=='رفض':
-            form.sender=request.user
-            form.rasone_rafth_maml=rasone_rafth_maml
-            form.is_readt=True
-            form.rafth_maml=True
-            form.angaz_1=ex
-            form.eng_nazol=eng_name
-            form.save()
-            return HttpResponse(status=200)
-        elif ex== 'استكمال  '  :
-            form.sender=request.user
-            form.is_readt=True
-            form.talb_astkml=True
-            
-            form.angaz_1=ex
-            form.name_documnt=show_astkmal_id
-            form.eng_nazol=eng_name
-            form.save()
-            return HttpResponse(status=200)
+    """اعتماد طلب المنسق ونقله إلى مهندس المديرية نفسها.
+
+    كانت شاشة الموافقة تفعّل ``show_tasrah_karoj`` فقط، بينما قائمة
+    المهندس تشترط ``exit_eng=True``؛ لذلك كانت المعاملة لا تنتقل بعد
+    الموافقة. هنا نحفظ انتقالاً واحداً واضحاً مع حفظ الرفض/الاستكمال.
+    """
+    if request.method != "POST":
+        return HttpResponse(status=405)
+
+    form = scoped_form_or_404(request, request.POST.get("number"))
+    action = (request.POST.get("ex") or "").strip()
+    rejection_reason = request.POST.get("rasone_rafth_maml", "").strip()
+    completion_note = request.POST.get("show_astkmal_id", "").strip()
+    engineer_name = request.POST.get("eng_name", "").strip()
+
+    if action == "منجزة":
+        # هذا هو الشرط الذي تقرأه شاشتا المهندس show_astmrat و
+        # show_tlabt_nah_rakis. لا نحتاج إلى إنشاء تقرير مساحي جديد هنا.
+        form.show_tasrah_karoj = True
+        form.exit_eng = True
+        form.rafth_maml = False
+        form.talb_astkml = False
+        form.rasone_rafth_maml = ""
+        form.eng_nazol = engineer_name
+        form.save(update_fields=[
+            "show_tasrah_karoj",
+            "exit_eng",
+            "rafth_maml",
+            "talb_astkml",
+            "rasone_rafth_maml",
+            "eng_nazol",
+        ])
+        return JsonResponse({"status": "success", "form_id": form.id})
+
+    if action == "رفض":
+        if not rejection_reason:
+            return JsonResponse(
+                {"status": "error", "error": "سبب الرفض مطلوب"},
+                status=400,
+            )
+        form.show_tasrah_karoj = False
+        form.exit_eng = False
+        form.rafth_maml = True
+        form.talb_astkml = False
+        form.rasone_rafth_maml = rejection_reason
+        form.eng_nazol = engineer_name
+        form.save(update_fields=[
+            "show_tasrah_karoj",
+            "exit_eng",
+            "rafth_maml",
+            "talb_astkml",
+            "rasone_rafth_maml",
+            "eng_nazol",
+        ])
+        return JsonResponse({"status": "success", "form_id": form.id})
+
+    if action == "استكمال":
+        form.show_tasrah_karoj = False
+        form.exit_eng = False
+        form.rafth_maml = False
+        form.talb_astkml = True
+        form.name_documnt = completion_note
+        form.eng_nazol = engineer_name
+        form.save(update_fields=[
+            "show_tasrah_karoj",
+            "exit_eng",
+            "rafth_maml",
+            "talb_astkml",
+            "name_documnt",
+            "eng_nazol",
+        ])
+        return JsonResponse({"status": "success", "form_id": form.id})
+
+    return JsonResponse(
+        {"status": "error", "error": "إجراء الموافقة غير صالح"},
+        status=400,
+    )
 
 def screen_show_report(request):
          return render(request,'masha/screen_show_report.html')
@@ -4102,19 +4007,33 @@ def screen_show_report(request):
 def show_astmrat(request):
     form=filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=True), request.user).count()
     rafth_ald= filter_reports_for_edit(report_masahi.objects.filter( rafth_adarah_generl=True), request.user).count()
-    context={'form':form,'rafth_ald':rafth_ald}
+    context={
+        'form': form,
+        'num_unread_1': form,
+        'rafth_ald': rafth_ald,
+    }
     return render(request,'masha/show_astmrat.html',context)
-@user_passes_test(lambda u: u.is_superuser or u.has_perm('masha.add_shift_form_hadod'))
+@profile_role_required(ROLE_SURVEY_ENGINEER)
+@mahfth_screen_required
 def show_astmrat_json(request):
-    form_count = filter_forms(Form.objects.filter(
+    approved_forms = filter_forms(Form.objects.filter(
         show_tasrah_karoj=True,
         return_form=False,
         digital=False,
         tr_masah=False,
         exit_eng=True
+    ), request.user)
+    rejected_count = filter_reports_for_edit(report_masahi.objects.filter(
+        rafth_adarah_generl=True
     ), request.user).count()
-    return JsonResponse({'form': form_count})
+    form_count = approved_forms.count()
+    return JsonResponse({
+        "form": form_count,
+        "num_unread_1": form_count,
+        "rafth_ald": rejected_count,
+    })
     
+@profile_role_required(ROLE_SURVEY_ENGINEER)
 @mahfth_screen_required
 def show_tlabt_nah_rakis(request):
     
@@ -6648,6 +6567,7 @@ def unit_create(request):
 from django.http import JsonResponse
 from .models import Form, Mahfth, typ, Type_talb_astshr
 
+@coordinator_screen_required
 def form_add_masah_nah(request):
     if request.method != "POST":
         return JsonResponse({'error': 'Only POST requests are allowed'}, status=405)
@@ -6661,12 +6581,28 @@ def form_add_masah_nah(request):
     mahfth, mahfth_error = resolve_mahfth_for_user(request.user, data.get('hid_mah'))
     if mahfth is None:
         return JsonResponse({'error': mahfth_error or 'مديرية غير صحيحة'}, status=403)
-    typ_a = typ.objects.get(name=data.get('hid_type_document')) if data.get('hid_type_document') else None
-    type_talb_astshr = Type_talb_astshr.objects.get(id=data.get('service_list_form_x')) if data.get('service_list_form_x') else None
+    try:
+        typ_a = (
+            typ.objects.get(name=data.get('hid_type_document'))
+            if data.get('hid_type_document') else None
+        )
+    except typ.DoesNotExist:
+        return JsonResponse({'error': 'نوع الوثيقة غير موجود'}, status=400)
+
+    try:
+        type_talb_astshr = (
+            Type_talb_astshr.objects.get(id=data.get('service_list_form_x'))
+            if data.get('service_list_form_x') else None
+        )
+    except (Type_talb_astshr.DoesNotExist, TypeError, ValueError):
+        return JsonResponse({'error': 'نوع الاستشارة غير موجود'}, status=400)
 
     # إنشاء النموذج مباشرة
+    # الحقول النصية غير القابلة للNULL في النموذج تحتاج قيمة فارغة
+    # عندما يكون الحقل غير موجود في request القديمة أو في طلب API مختصر.
+    # عدم تحويل None إلى "" كان ينهي الطلب بـ IntegrityError/500.
     form_instance = Form.objects.create(
-        name=data.get('name_aml'),
+        name=data.get('name_aml') or data.get('name') or "",
         asher=data.get('asher'),
         phone=data.get('phone'),
         card_id=data.get('card_id'),
@@ -6675,18 +6611,25 @@ def form_add_masah_nah(request):
         typ=typ_a,
         erea_baser=data.get('erea_11'),
         document_number=data.get('number_dcoum_in_t'),
-        typ_aqur=data.get('hid_type_aqure'),
-        saft_sahb_talab=data.get('hid_type_form_rakash'),
+        typ_aqur=data.get('hid_type_aqure') or "",
+        saft_sahb_talab=data.get('hid_type_form_rakash') or "",
         ajaml=data.get('text_36'),
         month=data.get('month'),
         year=data.get('year'),
         sent_att=data.get('date_str'),
-        streat_name=data.get('streat_name'),
+        streat_name=data.get('streat_name') or "",
         streat_name_gr=data.get('streat_name_gr'),
-        name_wk=data.get('f2'),
-        phone_wk=data.get('f4'),
-        card_id_wk=data.get('f6'),
-        hidden_ansh_hdm=data.get('hid_ansh_hdm'),
+        content=data.get('content') or "",
+        resone_refth=data.get('resone_refth') or "",
+        service_bana=data.get('service_bana') or "",
+        rasone_rafth_maml=data.get('rasone_rafth_maml') or "",
+        name_wk=(
+            data.get('f2') or data.get('name_aml')
+            or data.get('name') or ""
+        ),
+        phone_wk=data.get('f4') or data.get('phone') or "",
+        card_id_wk=data.get('f6') or data.get('card_id') or "",
+        hidden_ansh_hdm=data.get('hid_ansh_hdm') or "",
         type_talb_astshr=type_talb_astshr,
         mahfth=mahfth
     )
@@ -7236,6 +7179,7 @@ def live_search_talb_astkmal_bana(request):
             })
 
     return JsonResponse({"results": results})
+@department_approval_required
 def live_search_ajax_tsrah_exit_nah(request):
     query = request.GET.get('q', '').strip()
     results = []

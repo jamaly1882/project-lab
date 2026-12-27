@@ -517,10 +517,18 @@ form_data.append('f6', document.querySelector('#f6').value);
 form_data.append('erea_11', document.querySelector('#erea_11').value);
 form_data.append('asher', document.querySelector('#asher').value);
 form_data.append('img_parsone', document.querySelector('#img_parson_card').files[0]);
-form_data.append('img_document', document.querySelector('#img_document_baser_nah').files[1]);
+form_data.append('img_document', document.querySelector('#img_document_baser_nah').files[0]);
    var xhr = new XMLHttpRequest();
         xhr.open('POST', '/masha/form_add_masah');
         xhr.onload = function() {
+        if (xhr.status !== 200) {
+            var errorMessage = 'تعذر حفظ الطلب';
+            try {
+                errorMessage = JSON.parse(xhr.responseText).error || errorMessage;
+            } catch (error) {}
+            Swal.fire({icon: 'error', title: 'خطأ', text: errorMessage});
+            return;
+        }
             Swal.fire({
                 icon: 'success',
                 title: 'تم بنجاح',

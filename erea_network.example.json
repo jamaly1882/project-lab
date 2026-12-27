@@ -1,0 +1,6 @@
+{
+  "role": "manager",
+  "server_host": "192.168.10.1",
+  "port": 8000,
+  "listen_host": "0.0.0.0"
+}

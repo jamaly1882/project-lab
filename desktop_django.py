@@ -96,6 +96,32 @@ if BASE_DIR not in sys.path:
 
 
 # ============================================================
+# NETWORK DEPLOYMENT
+# manager: خادم وقاعدة بيانات على 192.168.10.1
+# engineer/coordinator: عميل يتصل بالخادم دون قاعدة محلية
+# ============================================================
+
+from erea.deployment import apply_environment, resolve_deployment
+
+
+DEPLOYMENT = resolve_deployment(
+    sys.argv[1:],
+    config_path=os.path.join(BASE_DIR, "erea_network.json"),
+)
+apply_environment(DEPLOYMENT)
+PORT = DEPLOYMENT["port"]
+IS_NETWORK_SERVER = DEPLOYMENT["mode"] == "server"
+IS_NETWORK_CLIENT = DEPLOYMENT["mode"] == "client"
+IS_NETWORKED = IS_NETWORK_SERVER or IS_NETWORK_CLIENT
+
+# لا يمر طلب WebView إلى الخادم عبر بروكسي النظام داخل الشبكة المحلية.
+_NO_PROXY_HOSTS = ["127.0.0.1", "localhost", "::1", DEPLOYMENT["server_host"]]
+_NO_PROXY_VALUE = ",".join(dict.fromkeys(_NO_PROXY_HOSTS))
+os.environ["NO_PROXY"] = _NO_PROXY_VALUE
+os.environ["no_proxy"] = _NO_PROXY_VALUE
+
+
+# ============================================================
 # APP DATA DIRECTORY
 # EXE: LOCALAPPDATA\Erea\data
 # DEVELOPMENT: PROJECT DIRECTORY
@@ -128,10 +154,11 @@ else:
     APP_DATA_DIR = BASE_DIR
 
 
-os.makedirs(
-    APP_DATA_DIR,
-    exist_ok=True
-)
+if not IS_NETWORK_CLIENT:
+    os.makedirs(
+        APP_DATA_DIR,
+        exist_ok=True
+    )
 
 
 # ============================================================
@@ -183,9 +210,9 @@ if IS_FROZEN:
 # PATHS
 # ============================================================
 
-DATABASE_PATH = os.path.join(
-    APP_DATA_DIR,
-    "db.sqlite3"
+DATABASE_PATH = os.environ.get(
+    "EREA_DATABASE_PATH",
+    os.path.join(APP_DATA_DIR, "db.sqlite3")
 )
 
 
@@ -281,12 +308,19 @@ MEDIA_IMAGES_PATH = os.path.join(
     "images"
 )
 
+# مجلد الوسائط المحلي لكل جهاز؛ لا يوجد network share مشترك.
+os.environ["EREA_MEDIA_PATH"] = MEDIA_PATH
+
 
 # ============================================================
 # PASS DATABASE PATH TO DJANGO
 # ============================================================
 
-os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
+if not IS_NETWORK_CLIENT:
+    os.environ["EREA_DATABASE_PATH"] = DATABASE_PATH
+else:
+    # العميل لا يحتاج ولا يجب أن يفتح ملف SQLite المحلي.
+    os.environ.pop("EREA_DATABASE_PATH", None)
 
 
 # ============================================================
@@ -382,16 +416,21 @@ def write_log(message):
 
 def prepare_directories():
 
+    # مجلدات الوسائط والسجلات تبقى محلية على كل جهاز. أما مجلدات
+    # قاعدة البيانات والنسخ الاحتياطي والجلسات فلا تُنشأ على العميل.
     directories = [
-        BASE_DIR,
-        APP_DATA_DIR,
         MEDIA_PATH,
         MEDIA_IMAGES_PATH,
-        BACKUP_PATH,
-        SESSION_PATH,
-        STATIC_PATH,
         LOG_PATH,
     ]
+    if not IS_NETWORK_CLIENT:
+        directories += [
+            BASE_DIR,
+            APP_DATA_DIR,
+            BACKUP_PATH,
+            SESSION_PATH,
+            STATIC_PATH,
+        ]
 
     for directory in directories:
 
@@ -547,6 +586,10 @@ def backup_existing_database():
 
 def prepare_database():
 
+    if IS_NETWORK_CLIENT:
+        write_log("CLIENT MODE: LOCAL DATABASE DISABLED")
+        return True
+
     try:
 
         write_log("================================")
@@ -561,6 +604,13 @@ def prepare_database():
         if os.path.isfile(DATABASE_PATH):
 
             write_log("DATABASE ALREADY EXISTS")
+
+            if IS_NETWORK_SERVER:
+                # الخادم المركزي هو المالك الوحيد لملف SQLite. لا نعيد
+                # استبداله ببذرة EXE الجديدة أثناء إعادة التشغيل أو التحديث.
+                write_log("CENTRAL DATABASE PRESERVED")
+                hide_database_files()
+                return True
 
             bundled_seed_id = _read_seed_id(
                 INITIAL_DATABASE_PATH
@@ -820,6 +870,10 @@ def check_wkhtmltopdf():
 
 def backup_database():
 
+    if IS_NETWORK_CLIENT:
+        write_log("CLIENT MODE: BACKUP SKIPPED")
+        return False
+
     try:
 
         if not os.path.isfile(DATABASE_PATH):
@@ -928,6 +982,10 @@ def backup_database():
 
 def migrate_database():
 
+    if IS_NETWORK_CLIENT:
+        write_log("CLIENT MODE: MIGRATION SKIPPED")
+        return True
+
     try:
 
         os.environ["DJANGO_SETTINGS_MODULE"] = "erea.settings"
@@ -978,6 +1036,10 @@ def migrate_database():
 
 def start_django():
 
+    if IS_NETWORK_CLIENT:
+        write_log("CLIENT MODE: DJANGO SERVER NOT STARTED")
+        return
+
     django_start_time = time.time()
 
     try:
@@ -1003,10 +1065,17 @@ def start_django():
 
         write_log("DJANGO IMPORTED")
 
+        # الخادم الشبكي يستمع على جميع واجهات جهاز المدير؛ العميل
+        # يتصل بـ 192.168.10.1 ولا يشغّل خادماً محلياً.
+        bind_host = (
+            DEPLOYMENT["listen_host"]
+            if IS_NETWORK_SERVER
+            else "127.0.0.1"
+        )
         execute_from_command_line([
             "manage.py",
             "runserver",
-            f"127.0.0.1:{PORT}",
+            f"{bind_host}:{PORT}",
             "--noreload",
             "--insecure",
         ])
@@ -1029,7 +1098,14 @@ def start_django():
 # WAIT FOR DJANGO
 # ============================================================
 
-def wait_for_django(timeout=60):
+def wait_for_django(timeout=60, host=None):
+
+    if host is None:
+        host = (
+            DEPLOYMENT["server_host"]
+            if IS_NETWORK_CLIENT
+            else "127.0.0.1"
+        )
 
     start = time.time()
 
@@ -1050,7 +1126,7 @@ def wait_for_django(timeout=60):
             sock.settimeout(0.5)
 
             result = sock.connect_ex(
-                ("127.0.0.1", PORT)
+                (host, PORT)
             )
 
             sock.close()
@@ -1130,9 +1206,10 @@ def create_desktop_access_token():
     يجب استدعاء هذه الدالة قبل أول استيراد لإعدادات Django.
     """
 
-    if not IS_FROZEN:
+    if not IS_FROZEN or IS_NETWORKED:
 
-        # بيئة التطوير لا تحتاج إلى رمز.
+        # البيئة المحلية فقط تستخدم رمز EXE. في شبكة المديريات تعتمد
+        # الطلبات على تسجيل دخول Django وCSRF على الخادم المركزي.
         os.environ.pop(
             "EREA_DESKTOP_ACCESS_TOKEN",
             None
@@ -1151,161 +1228,134 @@ def create_desktop_access_token():
 # MAIN
 # ============================================================
 
+def _open_webview(start_url):
+    """فتح التطبيق في WebView دون الاعتماد على متصفح النظام."""
+
+    from erea.desktop_webview import (
+        configure_desktop_webview,
+        start_desktop_webview,
+    )
+
+    configure_desktop_webview(webview)
+    webview_start_time = time.time()
+    write_log("CREATING WEBVIEW WINDOW")
+    webview.create_window(
+        APP_NAME,
+        start_url,
+        width=1400,
+        height=900,
+        resizable=True,
+        text_select=True,
+        js_api=Api(),
+    )
+    write_log("WEBVIEW WINDOW CREATED")
+    write_log("STARTING WEBVIEW")
+    start_desktop_webview(
+        webview,
+        frozen=IS_FROZEN,
+        is_windows=(os.name == "nt"),
+    )
+    write_log(
+        "WEBVIEW ENDED AFTER {:.2f} SEC".format(
+            time.time() - webview_start_time
+        )
+    )
+
+
 def main():
 
     application_start = time.time()
 
     try:
-
-        # مهم جداً:
-        # إنشاء الرمز قبل استيراد Django أو تنفيذ migrate.
+        # مهم جداً: إنشاء الرمز المحلي قبل استيراد Django أو migrate.
+        # في وضع الشبكة هذه الدالة لا تُنشئ رمزاً ولا تطلبه من العملاء.
         desktop_token = create_desktop_access_token()
 
         write_log("")
         write_log("================================")
         write_log("START APPLICATION")
         write_log("================================")
-
         write_log(f"EXE_DIR = {EXE_DIR}")
         write_log(f"BUNDLE_DIR = {BUNDLE_DIR}")
         write_log(f"BASE_DIR = {BASE_DIR}")
         write_log(f"APP_DATA_DIR = {APP_DATA_DIR}")
-        write_log(f"DATABASE_PATH = {DATABASE_PATH}")
         write_log(f"BACKUP_PATH = {BACKUP_PATH}")
         write_log(f"LOG_PATH = {LOG_PATH}")
         write_log(f"IS_FROZEN = {IS_FROZEN}")
+        write_log(f"DEPLOYMENT MODE = {DEPLOYMENT['mode']}")
+        write_log(f"DEVICE ROLE = {DEPLOYMENT['role']}")
+        write_log(f"SERVER HOST = {DEPLOYMENT['server_host']}")
         write_log(f"PORT = {PORT}")
+        if not IS_NETWORK_CLIENT:
+            write_log(f"DATABASE_PATH = {DATABASE_PATH}")
+        write_log(f"NO_PROXY = {os.environ.get('NO_PROXY')}")
+        # لا نسجل value desktop_token مطلقاً.
 
-        write_log(
-            f"NO_PROXY = {os.environ.get('NO_PROXY')}"
-        )
-
-        # لا نسجل قيمة desktop_token مطلقاً.
-
-        # تجهيز المجلدات.
         prepare_directories()
 
-        # تجهيز قاعدة البيانات.
-        if not prepare_database():
-
-            write_log(
-                "WARNING: DATABASE PREPARATION FAILED"
-            )
-
-        # تجهيز الصور.
-        if not prepare_media_images():
-
-            write_log(
-                "WARNING: MEDIA PREPARATION FAILED"
-            )
-
-        # فحص WKHTMLTOPDF.
-        check_wkhtmltopdf()
-
-        # إنشاء نسخة احتياطية.
-        backup_database()
-
-        # تطبيق الترحيلات.
-        if not migrate_database():
-
-            write_log(
-                "WARNING: DATABASE MIGRATION FAILED"
-            )
-
-        # تشغيل Django.
-        write_log("CREATING DJANGO THREAD")
-
-        django_thread = threading.Thread(
-            target=start_django,
-            daemon=True
-        )
-
-        django_thread.start()
-
-        write_log("DJANGO THREAD STARTED")
-
-        # انتظار جاهزية Django.
-        if not wait_for_django():
-
-            write_log("DJANGO DID NOT START")
-
-            return
-
-        # إنشاء رابط البداية.
-        if IS_FROZEN:
-
-            start_url = (
-                f"http://127.0.0.1:{PORT}/"
-                f"?_desktop_token={desktop_token}"
-            )
-
+        if IS_NETWORK_CLIENT:
+            # العميل لا ينشئ db.sqlite3، ولا ينسخ بذرة، ولا يجري migrate.
+            # مجلدا الوسائط والسجلات فقط يبقىان محليين على هذا الجهاز.
+            if not prepare_media_images():
+                write_log("WARNING: MEDIA PREPARATION FAILED")
+            if not wait_for_django(timeout=15):
+                write_log(
+                    "WARNING: MANAGER SERVER IS NOT REACHABLE; "
+                    "THE WEBVIEW WILL SHOW THE CONNECTION ERROR"
+                )
+            start_url = DEPLOYMENT["server_url"]
         else:
+            if not prepare_database():
+                # غياب بذرة مضمّنة طبيعي عند تثبيت المدير لأول مرة؛
+                # الترحيلات أدناه تنشئ القاعدة المركزية من الصفر.
+                write_log("WARNING: DATABASE PREPARATION FAILED; TRY MIGRATE")
+            if not prepare_media_images():
+                write_log("WARNING: MEDIA PREPARATION FAILED")
+            check_wkhtmltopdf()
+            backup_database()
+            if not migrate_database():
+                write_log("WARNING: DATABASE MIGRATION FAILED")
+                if IS_NETWORK_SERVER:
+                    write_log("ERROR: CENTRAL DATABASE MIGRATION FAILED")
+                    return
 
-            start_url = (
-                f"http://127.0.0.1:{PORT}/"
+            write_log("CREATING DJANGO THREAD")
+            django_thread = threading.Thread(
+                target=start_django,
+                daemon=True,
             )
+            django_thread.start()
+            write_log("DJANGO THREAD STARTED")
+            if not wait_for_django():
+                write_log("DJANGO DID NOT START")
+                return
 
-        # WebView: إبقاء الروابط والطباعة داخل النافذة بدل المتصفح.
-        from erea.desktop_webview import (
-            configure_desktop_webview,
-            start_desktop_webview,
-        )
+            if IS_FROZEN and not IS_NETWORKED:
+                start_url = (
+                    f"http://127.0.0.1:{PORT}/"
+                    f"?_desktop_token={desktop_token}"
+                )
+            else:
+                # حتى الخادم الشبكي يفتح نافذة المدير محلياً؛ العملاء
+                # البعيدون يستخدمون DEPLOYMENT['server_url'] أعلاه.
+                start_url = DEPLOYMENT["local_url"]
 
-        configure_desktop_webview(webview)
-
-        webview_start_time = time.time()
-
-        write_log("CREATING WEBVIEW WINDOW")
-
-        window = webview.create_window(
-            APP_NAME,
-            start_url,
-            width=1400,
-            height=900,
-            resizable=True,
-            text_select=True,
-            js_api=Api(),
-        )
-
-        write_log("WEBVIEW WINDOW CREATED")
-        write_log("STARTING WEBVIEW")
-
-        start_desktop_webview(
-            webview,
-            frozen=IS_FROZEN,
-            is_windows=(os.name == "nt"),
-        )
-
-        webview_elapsed = (
-            time.time() - webview_start_time
-        )
-
-        write_log(
-            f"WEBVIEW ENDED AFTER {webview_elapsed:.2f} SEC"
-        )
+        _open_webview(start_url)
 
     except Exception:
-
         write_log("================================")
         write_log("FATAL ERROR")
         write_log(traceback.format_exc())
 
     finally:
-
-        application_elapsed = (
-            time.time() - application_start
-        )
-
+        application_elapsed = time.time() - application_start
         write_log("================================")
-
         write_log(
-            "APPLICATION ENDED AFTER "
-            f"{application_elapsed:.2f} SEC"
+            "APPLICATION ENDED AFTER {:.2f} SEC".format(
+                application_elapsed
+            )
         )
-
         write_log("================================")
-
-        # إعادة إخفاء السجلات بعد انتهاء التطبيق.
         hide_logs_folder()
 
 

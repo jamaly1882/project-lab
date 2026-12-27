@@ -22,10 +22,13 @@ from django.urls import re_path
 from django.views.static import serve
 
 from erea.desktop_reports import desktop_pdf_file
+from erea.views import health, media_file
 
 urlpatterns = [
 
     path('admin/', admin.site.urls),
+    # فحص جاهزية الخادم من أجهزة المهندس والمنسق دون الحاجة لتسجيل دخول.
+    path('health/', health, name='health'),
     # ملف PDF المؤقت المستخدم داخل صفحة عرض التقرير في EXE.
     path(
         'desktop/pdf/<str:token>/',
@@ -37,6 +40,10 @@ urlpatterns = [
     # django.contrib.auth الافتراضية.
     path('accounts/', include('accounts.urls', namespace='accounts')),
     path('accounts/', include('django.contrib.auth.urls')),
+    # ملفات media تبقى محلية على جهاز الخادم، لكن العملاء يحتاجون
+    # فتحها عبر نفس الخادم. DEBUG=False لا يُنشئ مسارات static() التلقائية،
+    # لذلك نخدم المجلد مع تسجيل دخول Django وتقييد المرفقات بحسب المديرية.
+    re_path(r'^media/(?P<path>.*)$', media_file),
     path('', include('masha.urls', namespace='masha')),
     re_path(r'^static/(?P<path>.*)$', serve, {'document_root': settings.STATIC_ROOT, 'show_indexes': True}),
 

@@ -16,6 +16,7 @@
 import secrets
 
 from django.conf import settings
+from django.contrib.auth.views import redirect_to_login
 from django.http import HttpResponseForbidden, HttpResponseRedirect
 
 
@@ -26,8 +27,12 @@ class DesktopOnlyMiddleware:
 
     def __call__(self, request):
 
-        # بيئة التطوير تعمل دون تغيير.
-        if not getattr(settings, "IS_FROZEN", False):
+        # بيئة التطوير تعمل دون تغيير. في وضع الشبكة يكون الخادم على
+        # جهاز المدير ويُؤمَّن الدخول بواسطة Django login/CSRF؛ رمز EXE
+        # المحلي ليس له معنى لطلبات الأجهزة البعيدة.
+        if not getattr(settings, "IS_FROZEN", False) or getattr(
+            settings, "EREA_DEPLOYMENT_MODE", "local"
+        ) != "local":
             return self.get_response(request)
 
         expected_token = getattr(
@@ -99,4 +104,50 @@ class DesktopOnlyMiddleware:
 
         return HttpResponseForbidden(
             "Access denied. Run the Erea desktop application."
+        )
+
+
+class NetworkAuthenticationMiddleware:
+    """تطبيق تسجيل دخول Django على طلبات الشبكة، لا على رمز EXE المحلي.
+
+    بعض شاشات المساحة القديمة لا تحمل ``login_required`` فردياً لأن النسخة
+    المحلية كانت تعتمد على ``DesktopOnlyMiddleware`` لحماية التطبيق كله.
+    عند فتح الخادم للشبكة لا يمكن اعتماد ذلك الرمز المحلي على laptop آخر،
+    لذلك نطلب جلسة Django لكل طلب تطبيقي. هذه الطبقة توضع بعد
+    ``AuthenticationMiddleware`` حتى يكون ``request.user`` جاهزاً.
+    """
+
+    _public_exact_paths = {
+        "/accounts/login",
+        "/accounts/login/",
+        "/health/",
+    }
+    _public_prefixes = (
+        "/static/",
+        # لوحة admin لها بوابة تسجيل دخولها الخاصة.
+        "/admin/",
+    )
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        mode = getattr(settings, "EREA_DEPLOYMENT_MODE", "local")
+        if mode not in ("server", "client"):
+            return self.get_response(request)
+
+        path = request.path_info
+        is_public = (
+            path in self._public_exact_paths
+            or any(path.startswith(prefix) for prefix in self._public_prefixes)
+        )
+        user = getattr(request, "user", None)
+        if is_public or (
+            user is not None and getattr(user, "is_authenticated", False)
+        ):
+            return self.get_response(request)
+
+        return redirect_to_login(
+            request.get_full_path(),
+            "accounts:login",
         )

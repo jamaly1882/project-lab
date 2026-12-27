@@ -143,21 +143,28 @@ window.addEventListener('popstate', function(event) {
          
         <tbody id="results_body">
             {% for item in form %}
-                                     <td><a href="{% url  'masha:add_motan_service_jamhore_to_fane' item.id %}"    class="btn outline-success">تصفح</a>
-</td>
-                
-             
-  <td><a href="{% url  'masha:tslam_id' item.id %}"  target="_blank"  class="btn outline-success" >اصدار</a></td>
-                       <td>{{item.streat_name}}</td>
-                            <td>{{item.name}}</td>
-                            <td>{{item.name_wk}}</td>
-                          
-                            <td>{{item.mahfth_name}}</td>
-                            <td>{{item.hidden_ansh_hdm}}</td>
-                            <td>{{item.ajaml}}</td>
-                            <td>{{item.id}}</td>
-                        </tr>
-                        {% endfor  %}
+            <tr>
+                <td><a href="{% url 'masha:add_motan_service_jamhore_to_fane' item.id %}" class="btn outline-success">تصفح</a></td>
+                <td><a href="{% url 'masha:tslam_id' item.id %}" target="_blank" class="btn outline-success">عرض</a></td>
+                <td>{{ item.streat_name }}</td>
+                <td>{{ item.name }}</td>
+                <td>{{ item.name_wk }}</td>
+                <td>
+                    {% if item.mahfth %}
+                        {{ item.mahfth.name }}
+                    {% elif item.unit %}
+                        {{ item.unit.mahfth.name }}
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td>{{ item.hidden_ansh_hdm }}</td>
+                <td>{{ item.ajaml }}</td>
+                <td>{{ item.id }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="9" class="text-center">لا توجد طلبات جديدة.</td></tr>
+            {% endfor %}
         </tbody>
     </table>
         </div>
@@ -182,11 +189,11 @@ $(document).ready(function(){
                 if(res.results.length > 0){
                     res.results.forEach(function(item){
                         tbody += `<tr>
-                            <td><a href="${editUrlBase}/${item.id}" >تصفح</a>
+                            <td><a href="${editUrlBase}${item.id}" >تصفح</a>
 </td>
                 
              
-  <td><a href="/tslam_id/${item.id}/" target="_blank" class="btn outline-success">اصدار</a></td>
+  <td><a href="${viewUrlBase}${item.id}" target="_blank" class="btn outline-success">اصدار</a></td>
                        <td>${item.streat_name}</td>
                             <td>${item.name}</td>
                             <td>${item.name_wk}</td>
@@ -209,8 +216,8 @@ $(document).ready(function(){
 </script>
 
 <script>
-  const editUrlBase = "{% url 'masha:add_motan_service_jamhore_to_fane' 0  %}".slice(0, -2); 
-  // slice(-2) لإزالة الرقم 0 و الـ /
+  const editUrlBase = "{% url 'masha:add_motan_service_jamhore_to_fane' 0 %}".replace(/0\/?$/, "");
+  const viewUrlBase = "{% url 'masha:tslam_id' 0 %}".replace(/0\/?$/, "");
 </script>
 </body>
 </html>
