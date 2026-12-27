@@ -239,7 +239,7 @@ th {
 
 
 <!-- ===================================================== -->
-<!-- بيانات الطلب والمالك والموقع والوثيقة -->
+<!-- بيانات المالك والموقع والوثيقة -->
 <!-- ===================================================== -->
 
 <table dir="rtl">
@@ -251,23 +251,6 @@ th {
         <col style="width:14%;">
         <col style="width:13%;">
     </colgroup>
-
-    <tr>
-        <td class="label-cell">اسم مقدم الطلب</td>
-        <td class="value-cell">{{ xx.name_wk|default:"-" }}</td>
-
-        <td class="label-cell">رقم الهاتف</td>
-        <td class="value-cell">
-            {% if xx.phone_wk and xx.phone_wk != "0" %}
-                {{ xx.phone_wk }}
-            {% else %}
-                -
-            {% endif %}
-        </td>
-
-        <td class="label-cell">رقم الهوية</td>
-        <td class="value-cell">{{ xx.card_id_wk|default:"-" }}</td>
-    </tr>
 
     <tr>
         <td class="label-cell">اسم المالك</td>
@@ -331,26 +314,18 @@ th {
 
 <table dir="rtl">
     <colgroup>
-        <col style="width:12%;">
+        <col style="width:14%;">
+        <col style="width:18%;">
+        <col style="width:18%;">
         <col style="width:16%;">
-        <col style="width:11%;">
-        <col style="width:9%;">
-        <col style="width:13%;">
-        <col style="width:11%;">
-        <col style="width:11%;">
-        <col style="width:17%;">
+        <col style="width:16%;">
+        <col style="width:18%;">
     </colgroup>
 
     <tr class="table-head">
         <td class="label-cell">الاتجاهات</td>
         <td class="label-cell">الحدود</td>
-        <td class="label-cell">
-            الأبعاد
-            <br>
-            حسب الإسقاط
-        </td>
-        <td class="label-cell">الكسرات</td>
-    <td class="label-cell">الأبعاد النهائية   <br>بحسب الأسقاط</td>
+        <td class="label-cell">الأبعاد النهائية<br>حسب الإسقاط</td>
         <td class="label-cell">عرض الشارع</td>
         <td class="label-cell">رقم الشارع</td>
         <td class="label-cell">نوع الشارع</td>
@@ -360,8 +335,6 @@ th {
     <tr>
         <td>{{ i.sh|default:"-" }}</td>
         <td>{{ i.shar_atjah|default:"-" }}</td>
-        <td>{{ i.quantity_whole|default:"-" }}</td>
-        <td>{{ i.quantity_fraction_part|default:"-" }}</td>
         <td>{{ i.quantity_total|default:"-" }}</td>
         <td>
             {% if i.width_street is not None %}
@@ -375,8 +348,6 @@ th {
     </tr>
     {% empty %}
     <tr>
-        <td>-</td>
-        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -455,8 +426,8 @@ th {
 
     <tr class="table-head">
         <td class="label-cell">م</td>
-        <td class="label-cell">الشرقيات</td>
-        <td class="label-cell">الشماليات</td>
+        <td class="label-cell">الشرق</td>
+        <td class="label-cell">الشمال</td>
     </tr>
 
     {% for location in locations %}
