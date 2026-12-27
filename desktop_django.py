@@ -1245,7 +1245,14 @@ def main():
                 f"http://127.0.0.1:{PORT}/"
             )
 
-        # WebView.
+        # WebView: إبقاء الروابط والطباعة داخل النافذة بدل المتصفح.
+        from erea.desktop_webview import (
+            configure_desktop_webview,
+            start_desktop_webview,
+        )
+
+        configure_desktop_webview(webview)
+
         webview_start_time = time.time()
 
         write_log("CREATING WEBVIEW WINDOW")
@@ -1263,7 +1270,11 @@ def main():
         write_log("WEBVIEW WINDOW CREATED")
         write_log("STARTING WEBVIEW")
 
-        webview.start()
+        start_desktop_webview(
+            webview,
+            frozen=IS_FROZEN,
+            is_windows=(os.name == "nt"),
+        )
 
         webview_elapsed = (
             time.time() - webview_start_time
