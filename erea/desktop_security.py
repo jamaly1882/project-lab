@@ -22,6 +22,8 @@ from django.http import HttpResponseForbidden, HttpResponseRedirect
 
 class DesktopOnlyMiddleware:
 
+    _public_exact_paths = {"/health", "/health/"}
+
     def __init__(self, get_response):
         self.get_response = get_response
 
@@ -33,6 +35,12 @@ class DesktopOnlyMiddleware:
         if not getattr(settings, "IS_FROZEN", False) or getattr(
             settings, "EREA_DEPLOYMENT_MODE", "local"
         ) != "local":
+            return self.get_response(request)
+
+        # launcher يفتش عن health قبل إنشاء رمز EXE أو Cookie.
+        # نقطة health لا تكشف بيانات ولا تقرأ قاعدة البيانات، لذلك
+        # يجب أن تبقى متاحة أيضاً في الوضع المحلي المجمد.
+        if request.path_info in self._public_exact_paths:
             return self.get_response(request)
 
         expected_token = getattr(

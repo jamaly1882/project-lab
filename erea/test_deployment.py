@@ -142,6 +142,14 @@ class NetworkDesktopSecurityTests(SimpleTestCase):
         )(request)
         self.assertEqual(response.status_code, 403)
 
+    @override_settings(EREA_DEPLOYMENT_MODE="local")
+    def test_local_frozen_health_is_public_for_the_launcher(self):
+        response = self.client.get(
+            "/health/", HTTP_HOST="127.0.0.1:8000"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["service"], "erea")
+
 
 @override_settings(
     EREA_DEPLOYMENT_MODE="server",
