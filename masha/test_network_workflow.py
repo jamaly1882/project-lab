@@ -120,6 +120,156 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
         ):
             return self.client.get(reverse(endpoint, args=[form.pk]))
 
+    def _assert_pdf_visibility(self, purpose, pdf_status):
+        if purpose == "استشارة":
+            dashboard_name = "masha:interface_nah_astshr"
+            json_name = "masha:interface_nah_astshr_json_astsherh"
+            list_name = "masha:show_tsrah_exit_eng_by_manger_astsherh"
+            search_name = "masha:live_search_tsrah_exit"
+            print_list_name = "masha:print_talbt_nah"
+            endpoint = "masha:asder_astmart_location_report"
+        else:
+            dashboard_name = "masha:enter_data_report_masahi_screen"
+            json_name = "masha:interface_nah_astshr_json"
+            list_name = "masha:show_tsrah_exit_eng_by_manger"
+            search_name = "masha:live_search_tsrah_bana_report"
+            print_list_name = "masha:print_talbt_nah_bana"
+            endpoint = "masha:asder_astmart_location"
+
+        form = self._form(
+            "طلب visibility " + purpose + " " + str(pdf_status),
+            self.own_mahfth,
+            purpose=purpose,
+        )
+        self.assertEqual(self._approve(form).status_code, 200)
+
+        self.client.force_login(self.coordinator)
+        before_dashboard = self.client.get(reverse(dashboard_name))
+        before_count = before_dashboard.context["num_unread_3"]
+        if purpose == "استشارة":
+            before_print_count = before_dashboard.context["num_print_requests"]
+            self.assertEqual(before_print_count, before_count)
+        before_list = self.client.get(reverse(list_name))
+        self.assertIn(form, before_list.context["form"])
+
+        self.client.force_login(self.manager)
+        before_head = self.client.get(
+            reverse("masha:show_manager_masah_nah")
+        )
+        before_head_count = before_head.context["num_unread_3"]
+        before_head_list = self.client.get(
+            reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
+        )
+        self.assertIn(form, before_head_list.context["form"])
+
+        response = self._issue_permit(form, endpoint, pdf_status=pdf_status)
+        self.assertEqual(response.status_code, pdf_status, response.content)
+        form.refresh_from_db()
+        issued = pdf_status == 200
+        self.assertEqual(form.exit_permit_issued, issued)
+        self.assertTrue(form.exit_eng)
+
+        should_remain = not issued
+        expected_count = before_count if should_remain else before_count - 1
+        expected_head_count = (
+            before_head_count if should_remain else before_head_count - 1
+        )
+
+        self.client.force_login(self.coordinator)
+        dashboard = self.client.get(reverse(dashboard_name))
+        self.assertEqual(dashboard.context["num_unread_3"], expected_count)
+        notification = self.client.get(reverse(json_name))
+        self.assertEqual(notification.json()["num_unread_3"], expected_count)
+        if purpose == "استشارة":
+            self.assertEqual(
+                dashboard.context["num_print_requests"], before_print_count
+            )
+            self.assertEqual(
+                notification.json()["num_print_requests"], before_print_count
+            )
+        accepted = self.client.get(reverse(list_name))
+        if should_remain:
+            self.assertIn(form, accepted.context["form"])
+        else:
+            self.assertNotIn(form, accepted.context["form"])
+
+        if purpose == "اصدار تقرير مساحي بغرض الترخيص":
+            legacy_dashboard = self.client.get(
+                reverse("masha:enter_face_enter_nah")
+            )
+            self.assertEqual(
+                legacy_dashboard.context["num_unread_3"], expected_count
+            )
+
+        # البحث وقائمة الطباعة/Aرشيف لا يتغيران بعد الإخفاء من القائمة.
+        search = self.client.get(reverse(search_name), {"q": form.name})
+        self.assertEqual(search.status_code, 200, search.content)
+        self.assertIn(
+            form.pk,
+            [item["id"] for item in search.json()["results"]],
+        )
+        print_list = self.client.get(reverse(print_list_name))
+        self.assertIn(form, print_list.context["form"])
+
+        self.client.force_login(self.manager)
+        head_dashboard = self.client.get(
+            reverse("masha:show_manager_masah_nah")
+        )
+        self.assertEqual(
+            head_dashboard.context["num_unread_3"], expected_head_count
+        )
+        head_notification = self.client.get(
+            reverse("masha:show_manager_masah_nah_json")
+        )
+        self.assertEqual(
+            head_notification.json()["num_unread_3"], expected_head_count
+        )
+        head_accepted = self.client.get(
+            reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
+        )
+        if should_remain:
+            self.assertIn(form, head_accepted.context["form"])
+        else:
+            self.assertNotIn(form, head_accepted.context["form"])
+
+        head_search = self.client.get(
+            reverse("masha:live_search_ajax_tsrah_exit_tsrah_karoj"),
+            {"q": form.name},
+        )
+        self.assertIn(
+            form.pk,
+            [item["id"] for item in head_search.json()["results"]],
+        )
+        archive_date = form.sent_att.date().isoformat()
+        archive = self.client.get(
+            reverse("masha:serch_in_screen_prisdent_masah_talbt_to_data_base"),
+            {"zz": archive_date, "q": archive_date},
+        )
+        self.assertEqual(archive.status_code, 200, archive.content)
+        self.assertIn(form, archive.context["form"])
+
+        self.client.force_login(self.engineer)
+        engineer_page = self.client.get(
+            reverse("masha:show_tlabt_nah_rakis")
+        )
+        self.assertIn(form, engineer_page.context["form"])
+
+    def test_successful_pdf_hides_permit_from_pending_queues_only(self):
+        for purpose in (
+            "استشارة",
+            "اصدار تقرير مساحي بغرض الترخيص",
+        ):
+            with self.subTest(purpose=purpose):
+                self._assert_pdf_visibility(purpose, 200)
+
+    def test_failed_pdf_keeps_permit_in_pending_queues(self):
+        for purpose in (
+            "استشارة",
+            "اصدار تقرير مساحي بغرض الترخيص",
+        ):
+            with self.subTest(purpose=purpose):
+                self._assert_pdf_visibility(purpose, 500)
+
     def test_both_purposes_move_from_coordinator_to_manager_to_engineer(self):
         for purpose in (
             "استشارة",
@@ -330,7 +480,7 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
                 accepted = self.client.get(
                     reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
                 )
-                self.assertIn(form, accepted.context["form"])
+                self.assertNotIn(form, accepted.context["form"])
 
                 self.client.force_login(self.engineer)
                 engineer_page = self.client.get(

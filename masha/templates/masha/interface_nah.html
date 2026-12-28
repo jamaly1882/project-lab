@@ -78,7 +78,7 @@
                        <li>
                     <a href="#" onclick="loadContent(event, '{% url 'masha:print_talbt_nah' %}')">
                         <i class="fa fa-eject fa-fw"></i> طباعة الطلبات 
-                        <span class="badge badge-danger" data-counter="num_unread_3">{% if num_unread_3 > 0 %}{{ num_unread_3 }}{% endif %}</span>
+                        <span class="badge badge-danger" data-counter="num_print_requests">{% if num_print_requests > 0 %}{{ num_print_requests }}{% endif %}</span>
                     </a>
                 </li>
                 <li><a href="{% url 'masha:report_state_talbat_nah_astshr' %}"><i class="fa fa-eject fa-fw"></i> التقارير</a></li>
@@ -131,7 +131,7 @@ function updateNotifications(){
     fetch("{% url 'masha:interface_nah_astshr_json_astsherh' %}")
         .then(res => res.json())
         .then(data => {
-            const counters = ['num_unread', 'num_unread_2', 'num_unread_3'];
+            const counters = ['num_unread', 'num_unread_2', 'num_unread_3', 'num_print_requests'];
             counters.forEach(key => {
                 const el = document.querySelector(`.badge[data-counter="${key}"]`);
                 if(el){
