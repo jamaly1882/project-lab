@@ -8,7 +8,13 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import Profile
-from .models import Form, Mahfth
+from .models import (
+    Form,
+    Mahther_line,
+    Mahfth,
+    Shift_form_hadod,
+    Unit,
+)
 
 
 class CoordinatorManagerEngineerWorkflowTests(TestCase):
@@ -262,6 +268,71 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
 
                 self.client.logout()
                 self.assertEqual(self.client.get(media_url).status_code, 302)
+
+    def test_related_shift_and_line_media_keep_directorate_scope(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                own_form = self._form("طلب حدود own", self.own_mahfth)
+                other_form = self._form("طلب حدود other", self.other_mahfth)
+                own_shift = Shift_form_hadod.objects.create(
+                    form=own_form,
+                    mahther_line=SimpleUploadedFile(
+                        "own-shift.gif", b"own-shift", content_type="image/gif"
+                    ),
+                    true="",
+                    number_strate="",
+                )
+                other_shift = Shift_form_hadod.objects.create(
+                    form=other_form,
+                    mahther_line=SimpleUploadedFile(
+                        "other-shift.gif", b"other-shift", content_type="image/gif"
+                    ),
+                    true="",
+                    number_strate="",
+                )
+                own_line = Mahther_line.objects.create(
+                    eng_1="",
+                    eng_2="",
+                    eng_resive="",
+                    unit=Unit.objects.create(
+                        name="وحدة own", mahfth=self.own_mahfth
+                    ),
+                    mahther_line_nah=SimpleUploadedFile(
+                        "own-line.gif", b"own-line", content_type="image/gif"
+                    ),
+                )
+                other_line = Mahther_line.objects.create(
+                    eng_1="",
+                    eng_2="",
+                    eng_resive="",
+                    unit=Unit.objects.create(
+                        name="وحدة other", mahfth=self.other_mahfth
+                    ),
+                    mahther_line_nah=SimpleUploadedFile(
+                        "other-line.gif", b"other-line", content_type="image/gif"
+                    ),
+                )
+                other_engineer = self._user(
+                    "other-engineer-related-media",
+                    "مهندس مساحة",
+                    self.other_mahfth,
+                )
+
+                cases = (
+                    (own_shift.mahther_line, self.engineer, 200),
+                    (other_shift.mahther_line, self.engineer, 404),
+                    (own_line.mahther_line_nah, self.engineer, 200),
+                    (other_line.mahther_line_nah, self.engineer, 404),
+                    (own_shift.mahther_line, other_engineer, 404),
+                    (other_shift.mahther_line, other_engineer, 200),
+                    (own_line.mahther_line_nah, other_engineer, 404),
+                    (other_line.mahther_line_nah, other_engineer, 200),
+                )
+                for field, user, expected_status in cases:
+                    with self.subTest(file=field.name, user=user.username):
+                        self.client.force_login(user)
+                        response = self.client.get(field.url)
+                        self.assertEqual(response.status_code, expected_status)
 
     def test_rejection_does_not_appear_to_engineer(self):
         form = self._form("طلب مرفوض", self.own_mahfth)

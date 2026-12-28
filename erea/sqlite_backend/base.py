@@ -11,6 +11,8 @@ from django.db.backends.sqlite3.base import DatabaseWrapper as SQLiteDatabaseWra
 
 class DatabaseWrapper(SQLiteDatabaseWrapper):
     def init_connection_state(self):
+        # نحتفظ بتهيئة Django الأصلية قبل إضافة إعدادات الشبكة.
+        super().init_connection_state()
         timeout_ms = int(
             os.environ.get("EREA_SQLITE_BUSY_TIMEOUT_MS", "20000")
         )

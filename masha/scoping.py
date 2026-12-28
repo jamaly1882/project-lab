@@ -143,6 +143,31 @@ def filter_reports(queryset, user):
     )
 
 
+def filter_shift_forms(queryset, user):
+    """تقييد صور حدود المساحة بمديرية Form أو Report المرتبط بها."""
+
+    return filter_queryset_by_mahfth(
+        queryset,
+        user,
+        field=(
+            "form__mahfth",
+            "form__unit__mahfth",
+            "report_masahi__form__mahfth",
+            "report_masahi__form__unit__mahfth",
+        ),
+    )
+
+
+def filter_mahther_lines(queryset, user):
+    """تقييد صور خطوط المساحة بوحدة ومديرية الوحدة المرتبطة بها."""
+
+    return filter_queryset_by_mahfth(
+        queryset,
+        user,
+        field=("unit__mahfth",),
+    )
+
+
 def visible_mahfth_list(user):
     """قائمة المديريات التي يحق للمستخدم رؤيتها (للقوائم المنسدلة)."""
     from .models import Mahfth

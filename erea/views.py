@@ -24,18 +24,31 @@ def media_file(request, path):
 
     الملفات غير المرتبطة بأي سجل (مثل صور الواجهة) تبقى متاحة لمستخدم
     مسجّل. أما ملفات Form/report_masahi فتُرفض عندما لا يسمح نطاق المستخدم
-    بقراءة السجل صاحب الملف.
+    بقراءة السجل صاحب الملف. وتشمل أيضاً صور حدود المساحة وخطوطها
+    المرتبطة بنموذج أو تقرير أو وحدة داخل المديرية.
     """
     from django.db.models import Q
 
-    from masha.models import Form, report_masahi
-    from masha.scoping import filter_forms, filter_reports
+    from masha.models import (
+        Form,
+        Mahther_line,
+        Shift_form_hadod,
+        report_masahi,
+    )
+    from masha.scoping import (
+        filter_forms,
+        filter_mahther_lines,
+        filter_reports,
+        filter_shift_forms,
+    )
 
     # FileField وImageField لديهما internal type مختلفان قليلاً بين
     # إصدارات Django؛ نختبر النوع الدلالي بدلاً من استيراد الطبقتين.
     for model, scope_queryset in (
         (Form, filter_forms),
         (report_masahi, filter_reports),
+        (Shift_form_hadod, filter_shift_forms),
+        (Mahther_line, filter_mahther_lines),
     ):
         file_fields = [
             field.name

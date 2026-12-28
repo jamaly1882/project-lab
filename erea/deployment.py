@@ -30,6 +30,32 @@ _ROLE_MODES = {
 _HOST_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
+def get_default_config_path(environ=None):
+    """مسار ثابت لerea_network.json بعيداً عن مجلد التشغيل الحالي."""
+
+    if environ is None:
+        environ = os.environ
+    if getattr(sys, "frozen", False):
+        default_base_dir = os.path.dirname(
+            os.path.abspath(sys.executable)
+        )
+    else:
+        default_base_dir = os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))
+        )
+
+    base_dir = environ.get("EREA_APP_DIR", "").strip()
+    if not base_dir:
+        base_dir = default_base_dir
+    elif not os.path.isabs(base_dir):
+        # لا نسمح لمسار بيئي نسبي بأن يعتمد على مجلد التشغيل.
+        base_dir = os.path.join(default_base_dir, base_dir)
+
+    return os.path.abspath(
+        os.path.join(base_dir, DEFAULT_CONFIG_FILENAME)
+    )
+
+
 class DeploymentError(ValueError):
     """خطأ واضح في إعداد شبكة الأجهزة."""
 
@@ -97,7 +123,7 @@ def resolve_deployment(argv=None, environ=None, config_path=None):
         args.config_file
         or environ.get("EREA_NETWORK_CONFIG")
         or config_path
-        or os.path.join(os.getcwd(), DEFAULT_CONFIG_FILENAME)
+        or get_default_config_path(environ)
     )
     file_config = _read_config(selected_config)
 
@@ -108,6 +134,8 @@ def resolve_deployment(argv=None, environ=None, config_path=None):
         file_config.get("role"),
     )
     mode_hint = _first_value(environ.get("EREA_DEPLOYMENT_MODE"))
+    if mode_hint:
+        mode_hint = mode_hint.lower()
     if role is None and mode_hint in ("server", "client"):
         role = mode_hint
     role = (role or "local").lower().replace("-", "_").replace(" ", "_")

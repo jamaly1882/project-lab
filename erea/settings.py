@@ -89,52 +89,49 @@ ALLOWED_HOSTS = [
 ]
 
 if IS_NETWORK_SERVER:
-    # العميل يتصل بعنوان المدير، لكن نسمح أيضاً بعناوين الأجهزة الثلاثة
-    # لاختبار الشبكة أو فتح الخادم من أي منها داخل الشبكة المحلية.
-    ALLOWED_HOSTS += [
-        "192.168.10.1",
-        "192.168.10.2",
-        "192.168.10.3",
-    ]
-    # لا نفرض العنوان الافتراضي إذا استخدم المدير --server-host مخصصاً.
-    _configured_server_host = os.environ.get(
-        "EREA_SERVER_HOST", ""
-    ).strip()
-    if _configured_server_host and _configured_server_host not in ALLOWED_HOSTS:
+    # طلبات العملاء تصل إلى الخادم بعنوان المدير فقط؛ لا نضيف
+    # عناوين أجهزة العملاء ك Hosts مقبولة على الخادم.
+    _configured_server_host = (
+        os.environ.get("EREA_SERVER_HOST", "").strip()
+        or "192.168.10.1"
+    )
+    if _configured_server_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_configured_server_host)
 
 if DEBUG:
     ALLOWED_HOSTS.append("testserver")
 
 
-_EXTRA_HOST = os.environ.get(
-    "EREA_EXTRA_HOST",
-    ""
-).strip()
+# نطاقات المعاينة والتحقق المحلي تبقى للنسخة المستقلة فقط. في شبكة
+# المديريات لا نضيف أي Host آخر غير عنوان الخادم والـloopback.
+if not IS_NETWORKED:
+    _EXTRA_HOST = os.environ.get(
+        "EREA_EXTRA_HOST",
+        ""
+    ).strip()
 
-if _EXTRA_HOST:
-    ALLOWED_HOSTS.extend(
-        host.strip()
-        for host in _EXTRA_HOST.split(",")
-        if host.strip()
-    )
+    if _EXTRA_HOST:
+        ALLOWED_HOSTS.extend(
+            host.strip()
+            for host in _EXTRA_HOST.split(",")
+            if host.strip()
+        )
 
-# يسمح أيضاً بقائمة hosts مخصصة بدون توسيع السماح إلى أي عنوان عشوائي.
-_ALLOWED_HOSTS_ENV = os.environ.get(
-    "EREA_ALLOWED_HOSTS", ""
-).strip()
-if _ALLOWED_HOSTS_ENV:
-    ALLOWED_HOSTS.extend(
-        host.strip()
-        for host in _ALLOWED_HOSTS_ENV.split(",")
-        if host.strip()
-    )
+    # يسمح أيضاً بقائمة hosts مخصصة بدون توسيع السماح إلى أي عنوان عشوائي.
+    _ALLOWED_HOSTS_ENV = os.environ.get(
+        "EREA_ALLOWED_HOSTS", ""
+    ).strip()
+    if _ALLOWED_HOSTS_ENV:
+        ALLOWED_HOSTS.extend(
+            host.strip()
+            for host in _ALLOWED_HOSTS_ENV.split(",")
+            if host.strip()
+        )
 
-
-ALLOWED_HOSTS += [
-    ".e2b.app",
-    ".e2b.local",
-]
+    ALLOWED_HOSTS += [
+        ".e2b.app",
+        ".e2b.local",
+    ]
 
 
 # ============================================================
@@ -175,7 +172,6 @@ MIDDLEWARE = [
     # المتصفح العادي يمر دون أي تغيير.
     "erea.desktop_reports.DesktopReportMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    "erea.middleware.PreviewEmbedMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -184,6 +180,14 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# middleware المعاينة يعدل hosts وCSRF استجابةً للطلب؛ لا نحمّله
+# على خادم المدير أو عملائه. يبقى متاحاً في المعاينة المحلية.
+if not IS_NETWORKED:
+    MIDDLEWARE.insert(
+        3,
+        "erea.middleware.PreviewEmbedMiddleware",
+    )
 
 
 # ============================================================
@@ -244,18 +248,26 @@ else:
     APP_DATA_DIR = APP_DIR
 
 
-APP_DATA_DIR.mkdir(
-    parents=True,
-    exist_ok=True
-)
+if not IS_NETWORK_CLIENT:
+    APP_DATA_DIR.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
 # مفتاح جلسات Django والتوقيعات يبقى ثابتاً بين إعادة تشغيل الخادم.
-# في وضع العميل لا يتم استيراد Django لتشغيل خادم أو قاعدة بيانات.
-if not SECRET_KEY:
+# في وضع العميل لا يتم استيراد Django لتشغيل خادم أو قاعدة بيانات،
+# لذلك لا ننشئ ملف مفتاح محلياً.
+if not SECRET_KEY and not IS_NETWORK_CLIENT:
     _secret_file = APP_DATA_DIR / ".secret_key"
     try:
         SECRET_KEY = _secret_file.read_text(encoding="utf-8").strip()
-    except OSError:
+    except FileNotFoundError:
+        SECRET_KEY = ""
+    except OSError as exc:
+        if IS_NETWORK_SERVER:
+            raise RuntimeError(
+                "تعذر قراءة ملف SECRET_KEY على خادم المدير."
+            ) from exc
         SECRET_KEY = ""
     if not SECRET_KEY:
         SECRET_KEY = secrets.token_urlsafe(50)
@@ -265,10 +277,13 @@ if not SECRET_KEY:
                 _secret_file.chmod(0o600)
             except OSError:
                 pass
-        except OSError:
-            # إذا كان مجلد البيانات غير قابل للكتابة، نستخدم مفتاحاً مؤقتاً
-            # بدلاً من منع تشغيل وضع التطوير؛ الخادم الشبكي يحتاج مجلداً قابلًا
-            # للكتابة ليبقى تسجيل الدخول ثابتاً بعد إعادة التشغيل.
+        except OSError as exc:
+            if IS_NETWORK_SERVER:
+                raise RuntimeError(
+                    "EREA_SECRET_KEY أو ملف .secret_key غير قابلين "
+                    "للكتابة على خادم المدير."
+                ) from exc
+            # نحتفظ بالسلوك القديم في وضع التطوير فقط.
             SECRET_KEY = secrets.token_urlsafe(50)
 
 
@@ -283,10 +298,11 @@ DATABASE_PATH = Path(
     )
 )
 
-DATABASE_PATH.parent.mkdir(
-    parents=True,
-    exist_ok=True
-)
+if not IS_NETWORK_CLIENT:
+    DATABASE_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
 
 # ============================================================
@@ -294,9 +310,14 @@ DATABASE_PATH.parent.mkdir(
 # ============================================================
 
 MEDIA_URL = "/media/"
-# كل خادم/جهاز يحتفظ بمجلد وسائطه محلياً؛ لا نستخدم مشاركة network share.
+# خادم المدير هو المالك الوحيد للمرفقات؛ نجعل مجلدها داخل مجلد بياناته.
+_default_media_root = (
+    APP_DATA_DIR / "media"
+    if IS_NETWORK_SERVER
+    else APP_DIR / "media"
+)
 MEDIA_ROOT = Path(
-    os.environ.get("EREA_MEDIA_PATH", str(APP_DIR / "media"))
+    os.environ.get("EREA_MEDIA_PATH", str(_default_media_root))
 )
 
 STATIC_URL = "/static/"
@@ -381,15 +402,21 @@ class HiddenFileHandler(logging.FileHandler):
 # CREATE DIRECTORIES
 # ============================================================
 
-for directory in [
+directories_to_create = [
     APP_DIR,
-    APP_DATA_DIR,
-    MEDIA_ROOT,
-    BACKUP_DIR,
-    SESSION_DIR,
     LOG_DIR,
-    STATIC_ROOT,
-]:
+]
+if not IS_NETWORK_CLIENT:
+    directories_to_create += [
+        APP_DATA_DIR,
+        DATABASE_PATH.parent,
+        MEDIA_ROOT,
+        BACKUP_DIR,
+        SESSION_DIR,
+        STATIC_ROOT,
+    ]
+
+for directory in directories_to_create:
 
     try:
         directory.mkdir(
@@ -582,16 +609,16 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 if IS_NETWORK_SERVER:
-    _csrf_hosts = [
-        "192.168.10.1",
-        "192.168.10.2",
-        "192.168.10.3",
-        os.environ.get("EREA_SERVER_HOST", "192.168.10.1"),
-    ]
-    for _host in _csrf_hosts:
-        _origin = "http://{}:{}".format(_host, _csrf_port)
-        if _origin not in CSRF_TRUSTED_ORIGINS:
-            CSRF_TRUSTED_ORIGINS.append(_origin)
+    _csrf_server_host = (
+        os.environ.get("EREA_SERVER_HOST", "").strip()
+        or "192.168.10.1"
+    )
+    _origin = "http://{}:{}".format(
+        _csrf_server_host,
+        _csrf_port,
+    )
+    if _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
 
 
 def _add_csrf_tls_origins(hosts):
@@ -617,14 +644,14 @@ def _add_csrf_tls_origins(hosts):
                 CSRF_TRUSTED_ORIGINS.append(origin)
 
 
-_add_csrf_tls_origins([
-    os.environ.get("EREA_EXTRA_HOST", ""),
-    os.environ.get("EREA_PREVIEW_HOST", ""),
-])
+if not IS_NETWORKED:
+    _add_csrf_tls_origins([
+        os.environ.get("EREA_EXTRA_HOST", ""),
+        os.environ.get("EREA_PREVIEW_HOST", ""),
+    ])
 
-
-CSRF_TRUSTED_ORIGINS += [
-    "https://e2b.app",
-    "https://e2b.dev",
-    "http://e2b.local",
-]
+    CSRF_TRUSTED_ORIGINS += [
+        "https://e2b.app",
+        "https://e2b.dev",
+        "http://e2b.local",
+    ]
