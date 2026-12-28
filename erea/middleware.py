@@ -29,6 +29,15 @@ class PreviewEmbedMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        # في شبكة المديريات تكون سياسة hosts وCSRF ثابتة ومعرفة مسبقاً
+        # في settings. لا يجوز لطلب وارد أن يتوسع بها ديناميكياً.
+        mode = getattr(settings, "EREA_DEPLOYMENT_MODE", "local")
+        if getattr(settings, "IS_NETWORKED", False) or mode in (
+            "server",
+            "client",
+        ):
+            return self.get_response(request)
+
         host = request.get_host() if request.META.get("HTTP_HOST") else ""
         if _is_preview_host(host):
             # اجعل Django يقبل الطلب بغض النظر عن منفذ البروكسي

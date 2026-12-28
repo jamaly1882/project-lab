@@ -5,12 +5,19 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
-from .deployment import DeploymentError, apply_environment, resolve_deployment
+from .deployment import (
+    DeploymentError,
+    apply_environment,
+    get_default_config_path,
+    resolve_deployment,
+)
 from .desktop_security import DesktopOnlyMiddleware, NetworkAuthenticationMiddleware
+from .middleware import PreviewEmbedMiddleware
 
 
 class DeploymentConfigurationTests(unittest.TestCase):
@@ -39,6 +46,46 @@ class DeploymentConfigurationTests(unittest.TestCase):
         self.assertEqual(local["mode"], "local")
         self.assertEqual(local["listen_host"], "127.0.0.1")
         self.assertEqual(local["server_url"], "http://192.168.10.1:8000/")
+
+        uppercase_server = resolve_deployment(
+            [],
+            {"EREA_DEPLOYMENT_MODE": "SERVER"},
+            config_path="missing.json",
+        )
+        self.assertEqual(uppercase_server["mode"], "server")
+
+    def test_default_config_path_does_not_depend_on_working_directory(self):
+        expected = get_default_config_path()
+        previous = os.getcwd()
+        with tempfile.TemporaryDirectory() as directory:
+            try:
+                os.chdir(directory)
+                config = resolve_deployment([], {}, config_path=None)
+            finally:
+                os.chdir(previous)
+
+        self.assertEqual(config["config_path"], expected)
+        self.assertNotEqual(
+            config["config_path"],
+            os.path.join(directory, "erea_network.json"),
+        )
+
+    def test_relative_app_directory_is_not_resolved_from_launch_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            previous = os.getcwd()
+            try:
+                os.chdir(directory)
+                path = get_default_config_path(
+                    {"EREA_APP_DIR": "relative-app"}
+                )
+            finally:
+                os.chdir(previous)
+
+        self.assertTrue(os.path.isabs(path))
+        self.assertNotEqual(
+            path,
+            os.path.join(directory, "relative-app", "erea_network.json"),
+        )
 
     def test_json_and_environment_can_select_a_client(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -94,6 +141,36 @@ class NetworkDesktopSecurityTests(SimpleTestCase):
             lambda _request: HttpResponse("ok")
         )(request)
         self.assertEqual(response.status_code, 403)
+
+
+@override_settings(
+    EREA_DEPLOYMENT_MODE="server",
+    IS_NETWORKED=True,
+    ALLOWED_HOSTS=["192.168.10.1"],
+    CSRF_TRUSTED_ORIGINS=["http://192.168.10.1:8000"],
+)
+class NetworkPreviewMiddlewareTests(SimpleTestCase):
+    def test_preview_request_cannot_change_network_host_policy(self):
+        request = RequestFactory().get(
+            "/",
+            HTTP_HOST="123-abc.e2b.app",
+            HTTP_X_FRAME_OPTIONS="DENY",
+        )
+        response = HttpResponse("ok")
+        response["X-Frame-Options"] = "DENY"
+
+        result = PreviewEmbedMiddleware(lambda _request: response)(request)
+
+        self.assertIs(result, response)
+        self.assertEqual(result.headers["X-Frame-Options"], "DENY")
+        self.assertEqual(
+            list(settings.ALLOWED_HOSTS),
+            ["192.168.10.1"],
+        )
+        self.assertEqual(
+            list(settings.CSRF_TRUSTED_ORIGINS),
+            ["http://192.168.10.1:8000"],
+        )
 
 
 @override_settings(EREA_DEPLOYMENT_MODE="server")

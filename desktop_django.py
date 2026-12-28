@@ -7,11 +7,14 @@ import time
 import socket
 import shutil
 import datetime
+import json
+import urllib.request
 import threading
 import traceback
 import ctypes
 import sqlite3
 import secrets
+import tempfile
 
 from pathlib import Path
 
@@ -40,6 +43,7 @@ os.environ["no_proxy"] = "127.0.0.1,localhost,::1"
 
 PORT = 8000
 LOCK_PORT = 50000
+server_lock_socket = None
 APP_NAME = "نظام المساحة الإلكتروني"
 
 
@@ -101,12 +105,16 @@ if BASE_DIR not in sys.path:
 # engineer/coordinator: عميل يتصل بالخادم دون قاعدة محلية
 # ============================================================
 
-from erea.deployment import apply_environment, resolve_deployment
+from erea.deployment import (
+    apply_environment,
+    get_default_config_path,
+    resolve_deployment,
+)
 
 
 DEPLOYMENT = resolve_deployment(
     sys.argv[1:],
-    config_path=os.path.join(BASE_DIR, "erea_network.json"),
+    config_path=get_default_config_path(),
 )
 apply_environment(DEPLOYMENT)
 PORT = DEPLOYMENT["port"]
@@ -292,10 +300,18 @@ else:
 # MEDIA PATHS
 # ============================================================
 
-MEDIA_PATH = os.path.join(
-    BASE_DIR,
-    "media"
-)
+if IS_NETWORK_SERVER:
+    # المرفقات والصور المضمّنة تُحفظ في مجلد بيانات المدير فقط.
+    MEDIA_PATH = os.path.join(
+        APP_DATA_DIR,
+        "media"
+    )
+else:
+    # الحفاظ على مسار الوسائط المحلي في النسخة المستقلة.
+    MEDIA_PATH = os.path.join(
+        BASE_DIR,
+        "media"
+    )
 
 INITIAL_MEDIA_IMAGES_PATH = os.path.join(
     BUNDLE_DIR,
@@ -308,8 +324,11 @@ MEDIA_IMAGES_PATH = os.path.join(
     "images"
 )
 
-# مجلد الوسائط المحلي لكل جهاز؛ لا يوجد network share مشترك.
-os.environ["EREA_MEDIA_PATH"] = MEDIA_PATH
+# العميل لا يحتاج مجلد وسائط محلياً ولا ينسخ أي وسائط إلى هذا الجهاز.
+if not IS_NETWORK_CLIENT:
+    os.environ["EREA_MEDIA_PATH"] = MEDIA_PATH
+else:
+    os.environ.pop("EREA_MEDIA_PATH", None)
 
 
 # ============================================================
@@ -411,20 +430,66 @@ def write_log(message):
 
 
 # ============================================================
+# CENTRAL SERVER SINGLE-INSTANCE LOCK
+# ============================================================
+
+def acquire_server_lock():
+    """منع تشغيل نسختين من خادم المدير على الجهاز نفسه."""
+
+    global server_lock_socket
+
+    if not IS_NETWORK_SERVER:
+        return True
+    if server_lock_socket is not None:
+        return True
+
+    lock_socket = socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM,
+    )
+    try:
+        # لا نستخدم SO_REUSEADDR هنا؛ يجب أن يفشل bind إذا كان القفل
+        # مستخدماً بالفعل من نسخة الخادم الأخرى.
+        lock_socket.bind(("127.0.0.1", LOCK_PORT))
+        lock_socket.listen(1)
+    except OSError:
+        lock_socket.close()
+        write_log("CENTRAL SERVER IS ALREADY RUNNING")
+        return False
+
+    server_lock_socket = lock_socket
+    write_log("CENTRAL SERVER LOCK ACQUIRED")
+    return True
+
+
+def release_server_lock():
+    """إطلاق قفل الخادم عند إغلاق النافذة أو فشل الإقلاع."""
+
+    global server_lock_socket
+
+    if server_lock_socket is not None:
+        try:
+            server_lock_socket.close()
+        except OSError:
+            pass
+        finally:
+            server_lock_socket = None
+
+
+# ============================================================
 # DIRECTORIES
 # ============================================================
 
 def prepare_directories():
 
-    # مجلدات الوسائط والسجلات تبقى محلية على كل جهاز. أما مجلدات
-    # قاعدة البيانات والنسخ الاحتياطي والجلسات فلا تُنشأ على العميل.
-    directories = [
-        MEDIA_PATH,
-        MEDIA_IMAGES_PATH,
-        LOG_PATH,
-    ]
+    # السجلات تبقى محلية على كل جهاز. أما الوسائط وقاعدة البيانات
+    # والنسخ الاحتياطي والجلسات فلا تُنشأ على العميل.
+    directories = [LOG_PATH]
     if not IS_NETWORK_CLIENT:
-        directories += [
+        directories = [
+            MEDIA_PATH,
+            MEDIA_IMAGES_PATH,
+            LOG_PATH,
             BASE_DIR,
             APP_DATA_DIR,
             BACKUP_PATH,
@@ -509,11 +574,53 @@ def _read_seed_id(db_path):
         return None
 
 
+def _sqlite_backup(source_path, destination_path):
+    """نسخة SQLite متسقة وatomic دون إتلاف النسخة السابقة عند الفشل."""
+
+    if not os.path.isfile(source_path):
+        raise FileNotFoundError(source_path)
+
+    destination_dir = os.path.dirname(
+        os.path.abspath(destination_path)
+    )
+    descriptor, temporary_path = tempfile.mkstemp(
+        prefix=".erea-backup-",
+        suffix=".tmp",
+        dir=destination_dir,
+    )
+    os.close(descriptor)
+
+    try:
+        source = sqlite3.connect(source_path)
+        try:
+            destination = sqlite3.connect(temporary_path)
+            try:
+                with destination:
+                    source.backup(destination)
+            finally:
+                destination.close()
+        finally:
+            source.close()
+
+        # لا نلمس destination_path إلا بعد إغلاق connections ونجاح Backup.
+        os.replace(temporary_path, destination_path)
+    except Exception:
+        try:
+            os.remove(temporary_path)
+        except OSError:
+            pass
+        raise
+
+
 def backup_existing_database():
     """
     إنشاء نسخة احتياطية متسقة من قاعدة الجهاز
     قبل استبدالها ببذرة البناء.
     """
+
+    if IS_NETWORK_CLIENT:
+        write_log("CLIENT MODE: EXISTING DATABASE BACKUP SKIPPED")
+        return None
 
     try:
 
@@ -533,33 +640,16 @@ def backup_existing_database():
 
         try:
 
-            source = sqlite3.connect(DATABASE_PATH)
-
-            try:
-
-                destination = sqlite3.connect(
-                    backup_path
-                )
-
-                try:
-
-                    with destination:
-                        source.backup(destination)
-
-                finally:
-
-                    destination.close()
-
-            finally:
-
-                source.close()
+            _sqlite_backup(
+                DATABASE_PATH,
+                backup_path,
+            )
 
         except Exception:
 
-            shutil.copy2(
-                DATABASE_PATH,
-                backup_path
-            )
+            write_log("SQLITE BACKUP BEFORE SEED REFRESH FAILED")
+            write_log(traceback.format_exc())
+            return None
 
         if IS_FROZEN:
 
@@ -632,10 +722,20 @@ def prepare_database():
                     f"bundled={bundled_seed_id}"
                 )
 
-                # إنشاء نسخة احتياطية قبل الاستبدال.
-                backup_existing_database()
+                # لا نُزيل القاعدة الأصلية أو نستبدلها بالبذرة إذا
+                # تعذر إنشاء نسخة احتياطية متسقة.
+                backup_path = backup_existing_database()
+                if not backup_path:
+                    write_log("SEED REFRESH ABORTED: BACKUP FAILED")
+                    return False
 
-                # إزالة ملفات SQLite الجانبية القديمة.
+                _sqlite_backup(
+                    INITIAL_DATABASE_PATH,
+                    DATABASE_PATH,
+                )
+
+                # نزيل ملفات SQLite الجانبية القديمة فقط بعد نجاح نسخ
+                # البذرة الجديدة؛ إذا فشلت النسخة تبقى قاعدة الجهاز وWALها.
                 for suffix in (
                     "-wal",
                     "-shm",
@@ -650,11 +750,6 @@ def prepare_database():
 
                     except OSError:
                         pass
-
-                shutil.copy2(
-                    INITIAL_DATABASE_PATH,
-                    DATABASE_PATH
-                )
 
                 write_log(
                     "INITIAL DATABASE COPIED (SEED REFRESH)"
@@ -671,10 +766,10 @@ def prepare_database():
 
             return False
 
-        # نسخ قاعدة البيانات الأولية.
-        shutil.copy2(
+        # نسخ بذرة SQLite عبر Backup API أيضاً؛ copy2 مخصص للوسائط فقط.
+        _sqlite_backup(
             INITIAL_DATABASE_PATH,
-            DATABASE_PATH
+            DATABASE_PATH,
         )
 
         write_log("INITIAL DATABASE COPIED")
@@ -698,6 +793,10 @@ def prepare_database():
 # ============================================================
 
 def prepare_media_images():
+
+    if IS_NETWORK_CLIENT:
+        write_log("CLIENT MODE: MEDIA COPY SKIPPED")
+        return True
 
     try:
 
@@ -901,36 +1000,20 @@ def backup_database():
             f"db_{timestamp}.sqlite3"
         )
 
-        # استخدام SQLite Backup API لنسخة متسقة.
+        # استخدام SQLite Backup API فقط؛ لا ننسخ ملف قاعدة بيانات حيّاً
+        # بشكل خام عند فشل العملية لأنه قد يكون غير متسق.
         try:
 
-            source = sqlite3.connect(DATABASE_PATH)
-
-            try:
-
-                destination = sqlite3.connect(
-                    backup_file
-                )
-
-                try:
-
-                    with destination:
-                        source.backup(destination)
-
-                finally:
-
-                    destination.close()
-
-            finally:
-
-                source.close()
+            _sqlite_backup(
+                DATABASE_PATH,
+                backup_file,
+            )
 
         except Exception:
 
-            shutil.copy2(
-                DATABASE_PATH,
-                backup_file
-            )
+            write_log("SQLITE BACKUP FAILED")
+            write_log(traceback.format_exc())
+            return False
 
         if IS_FROZEN:
             hide_windows_path(backup_file)
@@ -1099,6 +1182,7 @@ def start_django():
 # ============================================================
 
 def wait_for_django(timeout=60, host=None):
+    """الانتظار حتى يعيد خادم Django استجابة health حقيقية."""
 
     if host is None:
         host = (
@@ -1108,62 +1192,43 @@ def wait_for_django(timeout=60, host=None):
         )
 
     start = time.time()
+    health_url = "http://{}:{}/health/".format(host, PORT)
 
     write_log("================================")
-    write_log("WAITING FOR DJANGO PORT")
+    write_log("WAITING FOR DJANGO HEALTH")
 
     while time.time() - start < timeout:
 
-        sock = None
-
         try:
-
-            sock = socket.socket(
-                socket.AF_INET,
-                socket.SOCK_STREAM
-            )
-
-            sock.settimeout(0.5)
-
-            result = sock.connect_ex(
-                (host, PORT)
-            )
-
-            sock.close()
-            sock = None
-
-            if result == 0:
-
-                elapsed = time.time() - start
-
-                write_log("DJANGO PORT READY")
-                write_log(f"PORT = {PORT}")
-
-                write_log(
-                    f"READY AFTER {elapsed:.2f} SEC"
-                )
-
-                return True
-
+            with urllib.request.urlopen(
+                health_url,
+                timeout=1,
+            ) as response:
+                if response.status == 200:
+                    payload = json.loads(
+                        response.read().decode("utf-8")
+                    )
+                    if (
+                        payload.get("status") == "ok"
+                        and payload.get("service") == "erea"
+                    ):
+                        elapsed = time.time() - start
+                        write_log("DJANGO HEALTH READY")
+                        write_log(f"HEALTH URL = {health_url}")
+                        write_log(
+                            f"READY AFTER {elapsed:.2f} SEC"
+                        )
+                        return True
         except Exception:
-
-            if sock is not None:
-
-                try:
-                    sock.close()
-                except Exception:
-                    pass
+            # قد يكون المنفذ مفتوحاً قبل اكتمال Django أو قد يكون
+            # التطبيق الآخر مستمعاً على المنفذ؛ لا نعتبر ذلك جاهزاً.
+            pass
 
         time.sleep(0.2)
 
     elapsed = time.time() - start
-
-    write_log("DJANGO PORT TIMEOUT")
-
-    write_log(
-        f"TIMEOUT AFTER {elapsed:.2f} SEC"
-    )
-
+    write_log("DJANGO HEALTH TIMEOUT")
+    write_log(f"TIMEOUT AFTER {elapsed:.2f} SEC")
     return False
 
 
@@ -1267,6 +1332,9 @@ def main():
     application_start = time.time()
 
     try:
+        if not acquire_server_lock():
+            return
+
         # مهم جداً: إنشاء الرمز المحلي قبل استيراد Django أو migrate.
         # في وضع الشبكة هذه الدالة لا تُنشئ رمزاً ولا تطلبه من العملاء.
         desktop_token = create_desktop_access_token()
@@ -1294,15 +1362,11 @@ def main():
         prepare_directories()
 
         if IS_NETWORK_CLIENT:
-            # العميل لا ينشئ db.sqlite3، ولا ينسخ بذرة، ولا يجري migrate.
-            # مجلدا الوسائط والسجلات فقط يبقىان محليين على هذا الجهاز.
-            if not prepare_media_images():
-                write_log("WARNING: MEDIA PREPARATION FAILED")
+            # العميل لا ينشئ db.sqlite3، ولا ينسخ بذرة أو وسائط،
+            # ولا يجري migrate أو start_django.
             if not wait_for_django(timeout=15):
-                write_log(
-                    "WARNING: MANAGER SERVER IS NOT REACHABLE; "
-                    "THE WEBVIEW WILL SHOW THE CONNECTION ERROR"
-                )
+                write_log("ERROR: MANAGER SERVER IS NOT READY")
+                return
             start_url = DEPLOYMENT["server_url"]
         else:
             if not prepare_database():
@@ -1348,6 +1412,7 @@ def main():
         write_log(traceback.format_exc())
 
     finally:
+        release_server_lock()
         application_elapsed = time.time() - application_start
         write_log("================================")
         write_log(

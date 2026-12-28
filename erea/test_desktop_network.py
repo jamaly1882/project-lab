@@ -1,6 +1,7 @@
 """ضمانات launcher بأن العميل لا يفتح قاعدة البيانات المركزية مباشرة."""
 
 import os
+import socket
 import sqlite3
 import sys
 import tempfile
@@ -53,8 +54,157 @@ class DesktopNetworkSafetyTests(unittest.TestCase):
             connection = sqlite3.connect(current)
             try:
                 self.assertEqual(
-                    connection.execute("SELECT value FROM marker").fetchone()[0],
+                    connection.execute(
+                        "SELECT value FROM marker"
+                    ).fetchone()[0],
                     "central-data",
                 )
             finally:
                 connection.close()
+
+    def test_client_does_not_copy_media_or_create_media_directories(self):
+        desktop = self._desktop()
+        with tempfile.TemporaryDirectory() as directory:
+            media_path = os.path.join(directory, "client-media")
+            log_path = os.path.join(directory, "logs")
+            with mock.patch.object(desktop, "IS_NETWORK_CLIENT", True), \
+                 mock.patch.object(desktop, "MEDIA_PATH", media_path), \
+                 mock.patch.object(
+                     desktop,
+                     "MEDIA_IMAGES_PATH",
+                     os.path.join(media_path, "images"),
+                 ), \
+                 mock.patch.object(desktop, "LOG_PATH", log_path), \
+                 mock.patch.object(desktop.shutil, "copy2") as copy2, \
+                 mock.patch.object(desktop, "write_log"):
+                self.assertTrue(desktop.prepare_media_images())
+                desktop.prepare_directories()
+
+            copy2.assert_not_called()
+            self.assertFalse(os.path.exists(media_path))
+            self.assertTrue(os.path.isdir(log_path))
+
+    def test_backup_failure_does_not_use_raw_copy2(self):
+        desktop = self._desktop()
+        with tempfile.TemporaryDirectory() as directory:
+            database = os.path.join(directory, "central.sqlite3")
+            with open(database, "wb") as database_file:
+                database_file.write(b"database")
+            backup_path = os.path.join(directory, "backup")
+
+            with mock.patch.object(desktop, "IS_NETWORK_CLIENT", False), \
+                 mock.patch.object(desktop, "DATABASE_PATH", database), \
+                 mock.patch.object(desktop, "BACKUP_PATH", backup_path), \
+                 mock.patch.object(
+                     desktop,
+                     "_sqlite_backup",
+                     side_effect=sqlite3.Error("backup failed"),
+                 ), \
+                 mock.patch.object(desktop.shutil, "copy2") as copy2, \
+                 mock.patch.object(desktop, "write_log"):
+                self.assertFalse(desktop.backup_database())
+
+            copy2.assert_not_called()
+
+    def test_sqlite_backup_is_atomic_and_preserves_existing_on_failure(self):
+        desktop = self._desktop()
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "source.sqlite3")
+            destination = os.path.join(directory, "destination.sqlite3")
+            invalid = os.path.join(directory, "invalid.sqlite3")
+            for path, value in (
+                (source, "new-consistent-data"),
+                (destination, "old-backup"),
+            ):
+                connection = sqlite3.connect(path)
+                with connection:
+                    connection.execute("CREATE TABLE marker (value TEXT)")
+                    connection.execute(
+                        "INSERT INTO marker (value) VALUES (?)", (value,)
+                    )
+                connection.close()
+            with open(invalid, "wb") as invalid_file:
+                invalid_file.write(b"not a sqlite database")
+
+            desktop._sqlite_backup(source, destination)
+            connection = sqlite3.connect(destination)
+            try:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT value FROM marker"
+                    ).fetchone()[0],
+                    "new-consistent-data",
+                )
+            finally:
+                connection.close()
+
+            with self.assertRaises(sqlite3.Error):
+                desktop._sqlite_backup(invalid, destination)
+
+            connection = sqlite3.connect(destination)
+            try:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT value FROM marker"
+                    ).fetchone()[0],
+                    "new-consistent-data",
+                )
+            finally:
+                connection.close()
+            self.assertFalse(
+                any(
+                    name.startswith(".erea-backup-")
+                    for name in os.listdir(directory)
+                )
+            )
+
+    def test_central_server_lock_rejects_a_second_instance(self):
+        desktop = self._desktop()
+        desktop.release_server_lock()
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            probe.bind(("127.0.0.1", 0))
+            lock_port = probe.getsockname()[1]
+        finally:
+            probe.close()
+
+        blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            blocker.bind(("127.0.0.1", lock_port))
+            blocker.listen(1)
+            with mock.patch.object(desktop, "IS_NETWORK_SERVER", True), \
+                 mock.patch.object(desktop, "LOCK_PORT", lock_port), \
+                 mock.patch.object(desktop, "write_log"):
+                self.assertFalse(desktop.acquire_server_lock())
+            blocker.close()
+            blocker = None
+
+            with mock.patch.object(desktop, "IS_NETWORK_SERVER", True), \
+                 mock.patch.object(desktop, "LOCK_PORT", lock_port), \
+                 mock.patch.object(desktop, "write_log"):
+                self.assertTrue(desktop.acquire_server_lock())
+        finally:
+            if blocker is not None:
+                blocker.close()
+            desktop.release_server_lock()
+
+    def test_wait_for_django_checks_health_payload(self):
+        desktop = self._desktop()
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.read.return_value = b'{"status":"ok","service":"erea"}'
+
+        with mock.patch.object(
+            desktop.urllib.request,
+            "urlopen",
+            return_value=response,
+        ) as urlopen, mock.patch.object(desktop, "write_log"):
+            self.assertTrue(
+                desktop.wait_for_django(
+                    timeout=1,
+                    host="127.0.0.1",
+                )
+            )
+
+        self.assertIn("/health/", urlopen.call_args.args[0])
