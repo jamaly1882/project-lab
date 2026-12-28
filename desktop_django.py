@@ -16,8 +16,6 @@ import sqlite3
 import secrets
 import tempfile
 
-from pathlib import Path
-
 import webview
 
 
@@ -429,16 +427,35 @@ def write_log(message):
         pass
 
 
+def show_fatal_error(message):
+    """إظهار سبب فشل الإقلاع حتى دون نافذة console في EXE."""
+
+    write_log(message)
+
+    if IS_FROZEN and os.name == "nt":
+        try:
+            ctypes.windll.user32.MessageBoxW(
+                None,
+                message,
+                APP_NAME,
+                0x10,
+            )
+        except Exception:
+            pass
+
+
 # ============================================================
-# CENTRAL SERVER SINGLE-INSTANCE LOCK
+# APPLICATION SINGLE-INSTANCE LOCK
 # ============================================================
 
 def acquire_server_lock():
-    """منع تشغيل نسختين من خادم المدير على الجهاز نفسه."""
+    """منع نسختين من استخدام نفس المنفذ وقاعدة البيانات على الجهاز."""
 
     global server_lock_socket
 
-    if not IS_NETWORK_SERVER:
+    # نسخة التطوير المحلية قد تختبر أكثر من مثيل. أما EXE المجمد
+    # والخادم والعميل فيحتاجون قفلاً واحداً لكل جهاز.
+    if not IS_FROZEN and not (IS_NETWORK_SERVER or IS_NETWORK_CLIENT):
         return True
     if server_lock_socket is not None:
         return True
@@ -454,11 +471,11 @@ def acquire_server_lock():
         lock_socket.listen(1)
     except OSError:
         lock_socket.close()
-        write_log("CENTRAL SERVER IS ALREADY RUNNING")
+        write_log("ANOTHER APPLICATION INSTANCE IS ALREADY RUNNING")
         return False
 
     server_lock_socket = lock_socket
-    write_log("CENTRAL SERVER LOCK ACQUIRED")
+    write_log("APPLICATION INSTANCE LOCK ACQUIRED")
     return True
 
 
@@ -538,42 +555,6 @@ def hide_database_files():
         hide_windows_path(candidate)
 
 
-def _read_seed_id(db_path):
-    """قراءة بصمة بذرة البناء من قاعدة البيانات."""
-
-    try:
-
-        if not db_path or not os.path.isfile(db_path):
-            return None
-
-        uri = Path(db_path).resolve().as_uri() + "?mode=ro"
-
-        connection = sqlite3.connect(
-            uri,
-            uri=True
-        )
-
-        try:
-
-            row = connection.execute(
-                """
-                SELECT value
-                FROM _erea_seed_info
-                WHERE key = 'seed_id'
-                """
-            ).fetchone()
-
-            return row[0] if row else None
-
-        finally:
-
-            connection.close()
-
-    except Exception:
-
-        return None
-
-
 def _sqlite_backup(source_path, destination_path):
     """نسخة SQLite متسقة وatomic دون إتلاف النسخة السابقة عند الفشل."""
 
@@ -612,64 +593,6 @@ def _sqlite_backup(source_path, destination_path):
         raise
 
 
-def backup_existing_database():
-    """
-    إنشاء نسخة احتياطية متسقة من قاعدة الجهاز
-    قبل استبدالها ببذرة البناء.
-    """
-
-    if IS_NETWORK_CLIENT:
-        write_log("CLIENT MODE: EXISTING DATABASE BACKUP SKIPPED")
-        return None
-
-    try:
-
-        os.makedirs(
-            BACKUP_PATH,
-            exist_ok=True
-        )
-
-        stamp = datetime.datetime.now().strftime(
-            "%Y%m%d_%H%M%S"
-        )
-
-        backup_path = os.path.join(
-            BACKUP_PATH,
-            f"db_before_seed_{stamp}.sqlite3"
-        )
-
-        try:
-
-            _sqlite_backup(
-                DATABASE_PATH,
-                backup_path,
-            )
-
-        except Exception:
-
-            write_log("SQLITE BACKUP BEFORE SEED REFRESH FAILED")
-            write_log(traceback.format_exc())
-            return None
-
-        if IS_FROZEN:
-
-            hide_windows_path(backup_path)
-            hide_windows_path(BACKUP_PATH)
-
-        write_log(
-            f"DATABASE BACKUP BEFORE SEED REFRESH: {backup_path}"
-        )
-
-        return backup_path
-
-    except Exception:
-
-        write_log("ERROR BACKUP EXISTING DATABASE")
-        write_log(traceback.format_exc())
-
-        return None
-
-
 # ============================================================
 # DATABASE PREPARATION
 # ============================================================
@@ -690,73 +613,13 @@ def prepare_database():
             f"INITIAL_DATABASE_PATH = {INITIAL_DATABASE_PATH}"
         )
 
-        # قاعدة بيانات الجهاز موجودة بالفعل.
+        # أي ملف قاعدة موجود هو بيانات المستخدم. لا نقرأ بصمة ولا
+        # نستبدله ببذرة EXE؛ قد يكون قديماً أو بلا بصمة أو مفتوحاً
+        # من نسخة أخرى. الترحيلات فقط هي التي تعدّل هيكل القاعدة.
         if os.path.isfile(DATABASE_PATH):
 
-            write_log("DATABASE ALREADY EXISTS")
-
-            if IS_NETWORK_SERVER:
-                # الخادم المركزي هو المالك الوحيد لملف SQLite. لا نعيد
-                # استبداله ببذرة EXE الجديدة أثناء إعادة التشغيل أو التحديث.
-                write_log("CENTRAL DATABASE PRESERVED")
-                hide_database_files()
-                return True
-
-            bundled_seed_id = _read_seed_id(
-                INITIAL_DATABASE_PATH
-            )
-
-            existing_seed_id = _read_seed_id(
-                DATABASE_PATH
-            )
-
-            if (
-                bundled_seed_id is not None
-                and existing_seed_id != bundled_seed_id
-                and os.path.isfile(INITIAL_DATABASE_PATH)
-            ):
-
-                write_log(
-                    "SEED CHANGED: "
-                    f"existing={existing_seed_id} "
-                    f"bundled={bundled_seed_id}"
-                )
-
-                # لا نُزيل القاعدة الأصلية أو نستبدلها بالبذرة إذا
-                # تعذر إنشاء نسخة احتياطية متسقة.
-                backup_path = backup_existing_database()
-                if not backup_path:
-                    write_log("SEED REFRESH ABORTED: BACKUP FAILED")
-                    return False
-
-                _sqlite_backup(
-                    INITIAL_DATABASE_PATH,
-                    DATABASE_PATH,
-                )
-
-                # نزيل ملفات SQLite الجانبية القديمة فقط بعد نجاح نسخ
-                # البذرة الجديدة؛ إذا فشلت النسخة تبقى قاعدة الجهاز وWALها.
-                for suffix in (
-                    "-wal",
-                    "-shm",
-                    "-journal"
-                ):
-
-                    try:
-
-                        os.remove(
-                            DATABASE_PATH + suffix
-                        )
-
-                    except OSError:
-                        pass
-
-                write_log(
-                    "INITIAL DATABASE COPIED (SEED REFRESH)"
-                )
-
+            write_log("EXISTING DATABASE PRESERVED")
             hide_database_files()
-
             return True
 
         # قاعدة البناء الأولية غير موجودة.
@@ -992,7 +855,7 @@ def backup_database():
             hide_windows_path(BACKUP_PATH)
 
         timestamp = datetime.datetime.now().strftime(
-            "%Y%m%d_%H%M%S"
+            "%Y%m%d_%H%M%S_%f"
         )
 
         backup_file = os.path.join(
@@ -1022,33 +885,8 @@ def backup_database():
             f"BACKUP CREATED: {backup_file}"
         )
 
-        # الاحتفاظ بآخر خمس نسخ.
-        backups = sorted(
-            [
-                os.path.join(BACKUP_PATH, name)
-                for name in os.listdir(BACKUP_PATH)
-                if name.lower().endswith(".sqlite3")
-            ],
-            key=lambda path: os.path.getmtime(path),
-            reverse=True
-        )
-
-        for old_file in backups[5:]:
-
-            try:
-
-                os.remove(old_file)
-
-                write_log(
-                    f"OLD BACKUP REMOVED: {old_file}"
-                )
-
-            except Exception:
-
-                write_log(
-                    f"FAILED TO REMOVE BACKUP: {old_file}"
-                )
-
+        # لا نحذف أي نسخة احتياطية قديمة تلقائياً؛ ملفات backup
+        # ملك للبيانات ويجب الاحتفاظ بها حتى يحذفها المستخدم.
         return True
 
     except Exception:
@@ -1181,7 +1019,7 @@ def start_django():
 # WAIT FOR DJANGO
 # ============================================================
 
-def wait_for_django(timeout=60, host=None):
+def wait_for_django(timeout=60, host=None, django_thread=None):
     """الانتظار حتى يعيد خادم Django استجابة health حقيقية."""
 
     if host is None:
@@ -1198,6 +1036,16 @@ def wait_for_django(timeout=60, host=None):
     write_log("WAITING FOR DJANGO HEALTH")
 
     while time.time() - start < timeout:
+
+        if (
+            django_thread is not None
+            and django_thread.ident is not None
+            and not django_thread.is_alive()
+        ):
+            write_log(
+                "DJANGO SERVER STOPPED BEFORE HEALTH CHECK PASSED"
+            )
+            return False
 
         try:
             with urllib.request.urlopen(
@@ -1333,6 +1181,10 @@ def main():
 
     try:
         if not acquire_server_lock():
+            show_fatal_error(
+                "التطبيق يعمل بالفعل على هذا الجهاز. "
+                "أغلق النافذة السابقة ثم أعد المحاولة."
+            )
             return
 
         # مهم جداً: إنشاء الرمز المحلي قبل استيراد Django أو migrate.
@@ -1365,23 +1217,60 @@ def main():
             # العميل لا ينشئ db.sqlite3، ولا ينسخ بذرة أو وسائط،
             # ولا يجري migrate أو start_django.
             if not wait_for_django(timeout=15):
-                write_log("ERROR: MANAGER SERVER IS NOT READY")
+                show_fatal_error(
+                    "تعذر الوصول إلى خادم مدير المساحة. "
+                    "تأكد من تشغيل Manager والمنفذ 8000."
+                )
                 return
             start_url = DEPLOYMENT["server_url"]
         else:
-            if not prepare_database():
-                # غياب بذرة مضمّنة طبيعي عند تثبيت المدير لأول مرة؛
-                # الترحيلات أدناه تنشئ القاعدة المركزية من الصفر.
-                write_log("WARNING: DATABASE PREPARATION FAILED; TRY MIGRATE")
+            database_existed = os.path.isfile(DATABASE_PATH)
+            database_prepared = prepare_database()
+
+            if not database_prepared:
+                # غياب البذرة عند أول تشغيل يسمح بإنشاء قاعدة جديدة.
+                # أما أي فشل مع وجود قاعدة أو بذرة فيجب إيقافه قبل
+                # الترحيل حتى لا نعمل على ملف غير مضمون.
+                if (
+                    database_existed
+                    or os.path.isfile(DATABASE_PATH)
+                    or os.path.isfile(INITIAL_DATABASE_PATH)
+                ):
+                    show_fatal_error(
+                        "تعذر تجهيز قاعدة البيانات. لم يتم استبدال "
+                        "الملف الموجود. راجع desktop.log."
+                    )
+                    return
+                write_log(
+                    "NO BUNDLED SEED; WILL CREATE A NEW DATABASE"
+                )
+
             if not prepare_media_images():
                 write_log("WARNING: MEDIA PREPARATION FAILED")
             check_wkhtmltopdf()
-            backup_database()
-            if not migrate_database():
-                write_log("WARNING: DATABASE MIGRATION FAILED")
-                if IS_NETWORK_SERVER:
-                    write_log("ERROR: CENTRAL DATABASE MIGRATION FAILED")
+
+            # أي قاعدة موجودة قبل migrate يجب أن تكون لها نسخة
+            # احتياطية متسقة. لا نُكمل الترحيل إذا فشل Backup.
+            if os.path.isfile(DATABASE_PATH):
+                if not backup_database():
+                    show_fatal_error(
+                        "تعذر إنشاء النسخة الاحتياطية. لم تُطبَّق "
+                        "الترحيلات. راجع desktop.log."
+                    )
                     return
+            elif database_existed:
+                show_fatal_error(
+                    "قاعدة البيانات المفقودة لم تُنسخ احتياطياً. "
+                    "راجع desktop.log."
+                )
+                return
+
+            if not migrate_database():
+                show_fatal_error(
+                    "تعذر تحديث قاعدة البيانات. لم تُفتح نافذة "
+                    "التطبيق. راجع desktop.log."
+                )
+                return
 
             write_log("CREATING DJANGO THREAD")
             django_thread = threading.Thread(
@@ -1390,8 +1279,11 @@ def main():
             )
             django_thread.start()
             write_log("DJANGO THREAD STARTED")
-            if not wait_for_django():
-                write_log("DJANGO DID NOT START")
+            if not wait_for_django(django_thread=django_thread):
+                show_fatal_error(
+                    "تعذر تشغيل الخادم المحلي. راجع desktop.log "
+                    "وتأكد من عدم استخدام المنفذ 8000."
+                )
                 return
 
             if IS_FROZEN and not IS_NETWORKED:
@@ -1410,6 +1302,10 @@ def main():
         write_log("================================")
         write_log("FATAL ERROR")
         write_log(traceback.format_exc())
+        show_fatal_error(
+            "حدث خطأ غير متوقع أثناء تشغيل التطبيق. "
+            "راجع desktop.log."
+        )
 
     finally:
         release_server_lock()
