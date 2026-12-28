@@ -1005,7 +1005,7 @@ class ShiftBoundaryScreenTests(TestCase):
 
 
 class DesktopDatabaseSeedTests(TestCase):
-    """بذرة قاعدة بيانات الـ EXE: بيانات المشروع وقت البناء تطابق جهازًا آخر."""
+    """بذرة EXE تُستخدم لأول إنشاء فقط، ولا تحل محل بيانات الجهاز."""
 
     @staticmethod
     def _import_desktop():
@@ -1059,8 +1059,9 @@ class DesktopDatabaseSeedTests(TestCase):
         finally:
             connection.close()
 
-    def test_deleted_project_rows_are_removed_on_other_machine(self):
+    def test_existing_database_is_never_replaced_by_bundled_seed(self):
         import os
+        import sqlite3
         import tempfile
         from unittest import mock
 
@@ -1070,61 +1071,68 @@ class DesktopDatabaseSeedTests(TestCase):
             bundled = os.path.join(tmp, "bundled.sqlite3")
             current = os.path.join(tmp, "device.sqlite3")
             backup_dir = os.path.join(tmp, "backup")
+            self._make_db(bundled, "seed_new", ["بيانات البناء"])
+            self._make_db(
+                current,
+                "seed_old",
+                ["سجل Device", "سجل آخر"],
+            )
 
-            # بذرة البناء: السجلان المتبقيان في قاعدة المشروع
-            self._make_db(bundled, "seed_new", ["يبقى", "جديد"])
-            # قاعدة الجهاز من تشغيل سابق: فيها سجل حُذف من المشروع وسجل خاص بالجهاز
-            self._make_db(current, "seed_old", ["محذوف", "يبقى", "خاص بالجهاز"])
+            with mock.patch.object(desktop_django, "IS_NETWORK_CLIENT", False), \
+                 mock.patch.object(desktop_django, "IS_NETWORK_SERVER", False), \
+                 mock.patch.object(desktop_django, "DATABASE_PATH", current), \
+                 mock.patch.object(desktop_django, "INITIAL_DATABASE_PATH", bundled), \
+                 mock.patch.object(desktop_django, "BACKUP_PATH", backup_dir), \
+                 mock.patch.object(desktop_django, "_sqlite_backup") as backup, \
+                 mock.patch.object(desktop_django.shutil, "copy2") as copy2, \
+                 mock.patch.object(desktop_django, "write_log"):
+                self.assertTrue(desktop_django.prepare_database())
+
+            backup.assert_not_called()
+            copy2.assert_not_called()
+            self.assertEqual(
+                self._db_names(current),
+                ["سجل Device", "سجل آخر"],
+            )
+            self.assertFalse(os.path.exists(backup_dir))
+
+            connection = sqlite3.connect(current)
+            try:
+                with connection:
+                    connection.execute(
+                        "INSERT INTO items (name) VALUES ('أدخلته بعد التثبيت')"
+                    )
+            finally:
+                connection.close()
 
             with mock.patch.object(desktop_django, "DATABASE_PATH", current), \
                  mock.patch.object(desktop_django, "INITIAL_DATABASE_PATH", bundled), \
-                 mock.patch.object(desktop_django, "BACKUP_PATH", backup_dir):
+                 mock.patch.object(desktop_django, "write_log"):
                 self.assertTrue(desktop_django.prepare_database())
 
-                # البيانات المحذوفة اختفت وحلّت محلها بيانات البناء
-                self.assertEqual(self._db_names(current), ["يبقى", "جديد"])
+            self.assertEqual(
+                self._db_names(current),
+                ["سجل Device", "سجل آخر", "أدخلته بعد التثبيت"],
+            )
 
-                # نُسخة احتياطية من قاعدة الجهاز القديمة محفوظة كاملة
-                backups = os.listdir(backup_dir)
-                self.assertEqual(len(backups), 1)
-                backup_path = os.path.join(backup_dir, backups[0])
-                self.assertEqual(
-                    self._db_names(backup_path),
-                    ["محذوف", "يبقى", "خاص بالجهاز"],
-                )
-
-                # عند ثبات البصمة لا تُستبدل بيانات أدخلت لاحقًا على الجهاز
-                import sqlite3
-
-                connection = sqlite3.connect(current)
-                try:
-                    with connection:
-                        connection.execute(
-                            "INSERT INTO items (name) VALUES ('أدخلته بعد التثبيت')"
-                        )
-                finally:
-                    connection.close()
-
-                self.assertTrue(desktop_django.prepare_database())
-                self.assertEqual(
-                    self._db_names(current),
-                    ["يبقى", "جديد", "أدخلته بعد التثبيت"],
-                )
-                self.assertEqual(len(os.listdir(backup_dir)), 1)
-
-    def test_read_seed_id_returns_none_without_stamp_table(self):
+    def test_bundled_seed_is_copied_only_when_database_is_absent(self):
         import os
         import tempfile
+        from unittest import mock
 
         desktop_django = self._import_desktop()
-
         with tempfile.TemporaryDirectory() as tmp:
-            plain = os.path.join(tmp, "plain.sqlite3")
-            self._make_db(plain, None, ["أ"])
-            self.assertIsNone(desktop_django._read_seed_id(plain))
-            self.assertIsNone(
-                desktop_django._read_seed_id(os.path.join(tmp, "missing.sqlite3"))
-            )
+            bundled = os.path.join(tmp, "bundled.sqlite3")
+            current = os.path.join(tmp, "new-device.sqlite3")
+            self._make_db(bundled, "seed_new", ["بيانات البناء"])
+
+            with mock.patch.object(desktop_django, "IS_NETWORK_CLIENT", False), \
+                 mock.patch.object(desktop_django, "DATABASE_PATH", current), \
+                 mock.patch.object(desktop_django, "INITIAL_DATABASE_PATH", bundled), \
+                 mock.patch.object(desktop_django, "write_log"):
+                self.assertTrue(desktop_django.prepare_database())
+
+            self.assertEqual(self._db_names(current), ["بيانات البناء"])
 
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
