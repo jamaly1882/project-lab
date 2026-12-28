@@ -407,8 +407,12 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
         self.assertContains(
             engineer_dashboard, 'data-counter="form">1</span>'
         )
-        self.assertContains(
-            engineer_dashboard, 'data-counter="num_unread_1">1</span>'
+        # «طلبات مقبولة» بند واجهوي فقط؛ لا نغيّر قائمة الطلبات أو بياناتها.
+        self.assertNotContains(engineer_dashboard, "طلبات مقبولة")
+        self.assertNotContains(
+            engineer_dashboard,
+            '<span class="badge badge-danger notification-badge" '
+            'data-counter="num_unread_1">',
         )
         engineer_notification = self.client.get(
             reverse("masha:show_astmrat_json")
