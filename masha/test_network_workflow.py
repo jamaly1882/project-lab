@@ -3,9 +3,11 @@
 import re
 import tempfile
 from html import unescape
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
 
@@ -103,6 +105,20 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
                 "eng_name": engineer_name,
             },
         )
+
+    def _issue_permit(self, form, endpoint, pdf_status=200):
+        self.client.force_login(self.manager)
+        with (
+            patch("masha.views.get_report_image_path", return_value=""),
+            patch("masha.views.image_to_base64", return_value=""),
+            patch(
+                "masha.views.generate_pdf_response",
+                return_value=HttpResponse(
+                    b"pdf", status=pdf_status, content_type="application/pdf"
+                ),
+            ),
+        ):
+            return self.client.get(reverse(endpoint, args=[form.pk]))
 
     def test_both_purposes_move_from_coordinator_to_manager_to_engineer(self):
         for purpose in (
@@ -279,6 +295,69 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
             reverse("masha:show_tsrah_exit_eng_by_manger")
         )
         self.assertIn(form, legacy_list.context["form"])
+
+    def test_head_notification_clears_after_successful_permit_issuance(self):
+        for endpoint in (
+            "masha:asder_astmart_location_report",
+            "masha:asder_astmart_location",
+        ):
+            with self.subTest(endpoint=endpoint):
+                form = self._form("طلب إصدار " + endpoint, self.own_mahfth)
+                self._approve(form)
+                self.client.force_login(self.manager)
+                before = self.client.get(
+                    reverse("masha:show_manager_masah_nah")
+                )
+                self.assertEqual(before.context["num_unread_3"], 1)
+
+                response = self._issue_permit(form, endpoint)
+                self.assertEqual(response.status_code, 200, response.content)
+                form.refresh_from_db()
+                self.assertTrue(form.exit_eng)
+                self.assertTrue(form.exit_permit_issued)
+
+                after = self.client.get(
+                    reverse("masha:show_manager_masah_nah")
+                )
+                self.assertEqual(after.context["num_unread_3"], 0)
+                self.assertContains(
+                    after, 'data-counter="num_unread_3" style="display:none"'
+                )
+                notification = self.client.get(
+                    reverse("masha:show_manager_masah_nah_json")
+                )
+                self.assertEqual(notification.json()["num_unread_3"], 0)
+                accepted = self.client.get(
+                    reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
+                )
+                self.assertIn(form, accepted.context["form"])
+
+                self.client.force_login(self.engineer)
+                engineer_page = self.client.get(
+                    reverse("masha:show_tlabt_nah_rakis")
+                )
+                self.assertIn(form, engineer_page.context["form"])
+
+    def test_failed_pdf_does_not_clear_head_notification(self):
+        form = self._form("طلب فشل إصدار التصريح", self.own_mahfth)
+        self._approve(form)
+        response = self._issue_permit(
+            form, "masha:asder_astmart_location_report", pdf_status=500
+        )
+        self.assertEqual(response.status_code, 500)
+        form.refresh_from_db()
+        self.assertTrue(form.exit_eng)
+        self.assertFalse(form.exit_permit_issued)
+
+        self.client.force_login(self.manager)
+        dashboard = self.client.get(
+            reverse("masha:show_manager_masah_nah")
+        )
+        self.assertEqual(dashboard.context["num_unread_3"], 1)
+        notification = self.client.get(
+            reverse("masha:show_manager_masah_nah_json")
+        )
+        self.assertEqual(notification.json()["num_unread_3"], 1)
 
     def test_other_directorate_cannot_be_approved_or_seen_by_any_role(self):
         own = self._form("طلب المديرية نفسها", self.own_mahfth)

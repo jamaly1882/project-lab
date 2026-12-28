@@ -201,6 +201,7 @@ class Form(models.Model):
 	 
 	 digital =models.BooleanField(default=False,blank=False)
 	 exit_eng =models.BooleanField(default=False,blank=False)
+	 exit_permit_issued =models.BooleanField(default=False,blank=False)
 	 update =models.BooleanField(default=False,blank=False)
 	 asher=models.TextField(null=True)
 	 
