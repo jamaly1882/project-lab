@@ -1222,7 +1222,9 @@ def main():
                     "تأكد من تشغيل Manager والمنفذ 8000."
                 )
                 return
-            start_url = DEPLOYMENT["server_url"]
+            # علامة EXE تجعل خادم المدير يعرض مستندات الطباعة داخل شريط
+            # فيه زر «رجوع للقائمة السابقة» بدل PDF خام بلا تنقل.
+            start_url = DEPLOYMENT["server_url"] + "?__erea_exe=1"
         else:
             database_existed = os.path.isfile(DATABASE_PATH)
             database_prepared = prepare_database()
@@ -1289,12 +1291,12 @@ def main():
             if IS_FROZEN and not IS_NETWORKED:
                 start_url = (
                     f"http://127.0.0.1:{PORT}/"
-                    f"?_desktop_token={desktop_token}"
+                    f"?_desktop_token={desktop_token}&__erea_exe=1"
                 )
             else:
                 # حتى الخادم الشبكي يفتح نافذة المدير محلياً؛ العملاء
                 # البعيدون يستخدمون DEPLOYMENT['server_url'] أعلاه.
-                start_url = DEPLOYMENT["local_url"]
+                start_url = DEPLOYMENT["local_url"] + "?__erea_exe=1"
 
         _open_webview(start_url)
 
