@@ -76,12 +76,12 @@ from django.contrib.auth.decorators import login_required ,permission_required
 from django.contrib.auth.decorators import user_passes_test as _user_passes_test
 
 
-def _approved_exit_permits(user, purpose=None):
-    """التصاريح المقبولة، سواء انتقلت للمهندس أم لم تنتقل بعد.
+def _approved_exit_permits(user, purpose=None, pending_issuance_only=False):
+    """التصاريح المقبولة ضمن نطاق مديرية المستخدم.
 
-    ``exit_eng`` يمثل حالة تسليم المهندس، وليست حالة قبول رئيس القسم.
-    لذلك لا يُستخدم لاستبعاد المعاملة من قوائم المقبول أو عدّاداتها.
-    ويُبقى نطاق المديرية مطبّقاً عبر ``filter_forms`` لكل الأدوار.
+    ``exit_eng`` يمثل انتقال الطلب للمهندس، بينما ``exit_permit_issued``
+    يمثل إصدار/طباعة تصريح الخروج فعلياً. يمكن للعدّاد أن يستبعد المُصدَرة
+    دون حذف المعاملة من قائمة «المقبول» أو إخفائها عن المهندس.
     """
     filters = {
         "show_tasrah_karoj": True,
@@ -91,6 +91,8 @@ def _approved_exit_permits(user, purpose=None):
     }
     if purpose is not None:
         filters["hidden_ansh_hdm"] = purpose
+    if pending_issuance_only:
+        filters["exit_permit_issued"] = False
     return filter_forms(Form.objects.filter(**filters), user)
 
 
@@ -2887,6 +2889,16 @@ def outpu_report_masah_nah_to_moatn(
 # إصدار الاستمارة - تقرير
 # ============================================================
 
+
+def _record_exit_permit_issuance(form, response):
+    """تحديث حالتي التسليم والإصدار فقط بعد نجاح إنشاء الـPDF."""
+    if response.status_code != 200:
+        return
+    form.exit_eng = True
+    form.exit_permit_issued = True
+    form.save(update_fields=["exit_eng", "exit_permit_issued"])
+
+
 @mahfth_screen_required
 def asder_astmart_location_report(
     request,
@@ -2900,18 +2912,6 @@ def asder_astmart_location_report(
         # ====================================================
 
         form = scoped_form_or_404(request, id)
-
-        # ====================================================
-        # تسجيل الإصدار
-        # ====================================================
-
-        form.exit_eng = True
-
-        form.save(
-            update_fields=[
-                "exit_eng"
-            ]
-        )
 
         # ====================================================
         # الصورة
@@ -2953,7 +2953,7 @@ def asder_astmart_location_report(
         # PDF
         # ====================================================
 
-        return generate_pdf_response(
+        response = generate_pdf_response(
 
             html,
 
@@ -2962,6 +2962,8 @@ def asder_astmart_location_report(
             inline=True
 
         )
+        _record_exit_permit_issuance(form, response)
+        return response
 
     except Exception:
 
@@ -2994,18 +2996,6 @@ def asder_astmart_location(
         # ====================================================
 
         form = scoped_form_or_404(request, id)
-
-        # ====================================================
-        # تسجيل الإصدار
-        # ====================================================
-
-        form.exit_eng = True
-
-        form.save(
-            update_fields=[
-                "exit_eng"
-            ]
-        )
 
         # ====================================================
         # الصورة
@@ -3047,7 +3037,7 @@ def asder_astmart_location(
         # PDF
         # ====================================================
 
-        return generate_pdf_response(
+        response = generate_pdf_response(
 
             html,
 
@@ -3056,6 +3046,8 @@ def asder_astmart_location(
             inline=True
 
         )
+        _record_exit_permit_issuance(form, response)
+        return response
 
     except Exception:
 
@@ -3741,6 +3733,7 @@ def add_unit_nah_eng_masha(request):
         # show_tlabt_nah_rakis. لا نحتاج إلى إنشاء تقرير مساحي جديد هنا.
         form.show_tasrah_karoj = True
         form.exit_eng = True
+        form.exit_permit_issued = False
         form.rafth_maml = False
         form.talb_astkml = False
         form.rasone_rafth_maml = ""
@@ -3748,6 +3741,7 @@ def add_unit_nah_eng_masha(request):
         form.save(update_fields=[
             "show_tasrah_karoj",
             "exit_eng",
+            "exit_permit_issued",
             "rafth_maml",
             "talb_astkml",
             "rasone_rafth_maml",
@@ -3763,6 +3757,7 @@ def add_unit_nah_eng_masha(request):
             )
         form.show_tasrah_karoj = False
         form.exit_eng = False
+        form.exit_permit_issued = False
         form.rafth_maml = True
         form.talb_astkml = False
         form.rasone_rafth_maml = rejection_reason
@@ -3770,6 +3765,7 @@ def add_unit_nah_eng_masha(request):
         form.save(update_fields=[
             "show_tasrah_karoj",
             "exit_eng",
+            "exit_permit_issued",
             "rafth_maml",
             "talb_astkml",
             "rasone_rafth_maml",
@@ -3780,6 +3776,7 @@ def add_unit_nah_eng_masha(request):
     if action == "استكمال":
         form.show_tasrah_karoj = False
         form.exit_eng = False
+        form.exit_permit_issued = False
         form.rafth_maml = False
         form.talb_astkml = True
         form.name_documnt = completion_note
@@ -3787,6 +3784,7 @@ def add_unit_nah_eng_masha(request):
         form.save(update_fields=[
             "show_tasrah_karoj",
             "exit_eng",
+            "exit_permit_issued",
             "rafth_maml",
             "talb_astkml",
             "name_documnt",
@@ -4692,8 +4690,10 @@ def show_manager_masah_nah(request):
     except AttributeError:
         return render(request, 'masha/interface.html', {"message": "لا يوجد لديك ملف تعريف صالح."})
 
-    # «تصاريح الخروج المقبولة» تبقى في القائمة والعدّاد بعد تسليمها للمهندس.
-    num_unread_3 = _approved_exit_permits(request.user).count()
+    # الإشعار يخص التصاريح المقبولة غير المُصدَرة؛ تبقى القائمة للرجوع إليها.
+    num_unread_3 = _approved_exit_permits(
+        request.user, pending_issuance_only=True
+    ).count()
 
     # كل العدادات مقيّدة بمديرية المستخدم (المدير يرى الكل)
     num_unread = filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=False), request.user).count()
@@ -4803,7 +4803,9 @@ from django.http import JsonResponse
 def show_manager_masah_nah_json(request):
     user = request.user
 
-    num_unread_3 = _approved_exit_permits(user).count()
+    num_unread_3 = _approved_exit_permits(
+        user, pending_issuance_only=True
+    ).count()
 
     num_unread = filter_forms(
         Form.objects.filter(show_tasrah_karoj=False, rafth_maml=False, talb_astkml=False), user

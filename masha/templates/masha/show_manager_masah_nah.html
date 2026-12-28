@@ -57,7 +57,7 @@
               <li>
                     <a href="{% url 'masha:show_tsrah_exit_eng_by_manger_by_manger' %}" >
                         <i class="fa fa-eject fa-fw"></i> تصاريح  الخروج المقبولة
-                        <span class="badge badge-danger" data-counter="num_unread_3">{% if num_unread_3 > 0 %}{{ num_unread_3 }}{% endif %}</span>
+                        <span class="badge badge-danger" data-counter="num_unread_3"{% if num_unread_3 <= 0 %} style="display:none"{% endif %}>{% if num_unread_3 > 0 %}{{ num_unread_3 }}{% endif %}</span>
                     </a>
                 </li>
                 <!-- أضف هذا داخل <ul class="text-uppercase"> -->
