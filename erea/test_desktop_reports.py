@@ -13,6 +13,7 @@ from masha.pdf_utils import (
 
 from .desktop_reports import (
     DESKTOP_SESSION_COOKIE,
+    DESKTOP_UI_COOKIE,
     RETURN_URL_COOKIE,
     DesktopReportMiddleware,
     _pdf_cache,
@@ -185,3 +186,116 @@ class DesktopReportMiddlewareTests(SimpleTestCase):
         DesktopReportMiddleware(lambda _: response)(request)
 
         self.assertNotIn(RETURN_URL_COOKIE, response.cookies)
+
+    # ================================================================
+    # شريط EXE في وضع الشبكة وبأنواع المستندات الخمسة
+    # ================================================================
+
+    def _viewer_body(self, request, original):
+        viewer = DesktopReportMiddleware(lambda _: original)(request)
+        return viewer, viewer.content.decode("utf-8")
+
+    @override_settings(EREA_DEPLOYMENT_MODE="server")
+    def test_network_exe_marker_cookie_enables_viewer_bar(self):
+        """جهازا المهندس/المنسق: لا رمز EXE محلياً، لكن علامة EXE تكفي للشريط."""
+        request = self._request("/masha/asder_astmart_location/7")
+        del request.COOKIES[DESKTOP_SESSION_COOKIE]
+        request.COOKIES[DESKTOP_UI_COOKIE] = "1"
+
+        viewer, body = self._viewer_body(
+            request,
+            self._pdf_response(filename="أحمد_إصدار_استمارة_7.pdf"),
+        )
+
+        self.assertIn("تكليف خروج", body)
+        self.assertIn("رجوع للقائمة السابقة", body)
+        self.assertIn('id="report-print"', body)
+        self.assertIn("طباعة", body)
+        self.assertTrue(viewer.status_code == 200)
+
+    @override_settings(EREA_DEPLOYMENT_MODE="client")
+    def test_network_without_exe_marker_keeps_raw_pdf(self):
+        """بدون علامة EXE يبقى سلوك المتصفح العادي في وضع الشبكة كما هو."""
+        request = self._request("/masha/asder_astmart_location/7")
+        del request.COOKIES[DESKTOP_SESSION_COOKIE]
+        original = self._pdf_response(filename="أحمد_إصدار_استمارة_7.pdf")
+
+        response = DesktopReportMiddleware(lambda _: original)(request)
+
+        self.assertIs(response, original)
+
+    def test_exe_start_param_enables_viewer_and_sets_cookie(self):
+        request = self._request(
+            "/masha/print_report/?__erea_exe=1",
+            HTTP_REFERER="http://127.0.0.1:8000/masha/print_report/",
+        )
+        del request.COOKIES[DESKTOP_SESSION_COOKIE]
+
+        viewer, body = self._viewer_body(request, self._pdf_response())
+
+        self.assertIn("رجوع للقائمة السابقة", body)
+        self.assertEqual(viewer.cookies[DESKTOP_UI_COOKIE].value, "1")
+
+    def test_exe_param_is_stripped_from_return_url(self):
+        request = self._request(
+            HTTP_REFERER=(
+                "http://127.0.0.1:8000/masha/print_report/?__erea_exe=1"
+            )
+        )
+
+        _, body = self._viewer_body(request, self._pdf_response())
+
+        self.assertIn('href="/masha/print_report/"', body)
+        self.assertNotIn("__erea_exe=1\"", body.split("report-back")[1].split(">")[0])
+
+    def test_report_kind_is_inferred_for_each_printable_document(self):
+        cases = [
+            (
+                "/masha/outpu_report_masah_nah_to_moatn/1",
+                "أحمد_تقرير مساحي_1.pdf",
+                "تقرير مساحي",
+            ),
+            (
+                "/masha/asder_astmart_location/2",
+                "أحمد_إصدار_استمارة_2.pdf",
+                "تكليف خروج",
+            ),
+            (
+                "/masha/talb_astkmal_by_manger/3",
+                "أحمد_طلب_استكمال_الوثيقة_الناقصة_3.pdf",
+                "طلب استكمال",
+            ),
+            (
+                "/masha/rafth_astmarh_nah/4",
+                "أحمد_طلب_رفض_رفع_مساحي_4.pdf",
+                "رفض طلب",
+            ),
+            (
+                "/masha/tslam_astsh",
+                "أحمد_طلب_رفع_مساحي_استشارة_5.pdf",
+                "تقرير مساحي بغرض الاستشارة",
+            ),
+            (
+                "/masha/tslam",
+                "أحمد_طلب_رفع_مساحي_للغرض_البناء_6.pdf",
+                "تقرير مساحي بغرض البناء",
+            ),
+        ]
+        for path, filename, expected_kind in cases:
+            with self.subTest(path=path):
+                request = self._request(path)
+                _, body = self._viewer_body(
+                    request, self._pdf_response(filename=filename)
+                )
+                self.assertIn("<h1>" + expected_kind + "</h1>", body)
+
+    def test_report_kind_header_overrides_filename_inference(self):
+        """التقرير المساحي له اسم ملف واحد للاستشارة والبناء؛ الترويسة تحسم."""
+        request = self._request("/masha/outpu_report_masah_nah_to_moatn/9")
+        original = self._pdf_response(filename="أحمد_تقرير مساحي_9.pdf")
+        # رمز ASCII حصراً: الترويسة العربية يرمّزها Django (RFC 2047).
+        original["X-EREA-Report-Kind"] = "survey-consultation"
+
+        _, body = self._viewer_body(request, original)
+
+        self.assertIn("<h1>تقرير مساحي بغرض الاستشارة</h1>", body)

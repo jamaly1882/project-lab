@@ -2832,7 +2832,7 @@ def outpu_report_masah_nah_to_moatn(
         # PDF
         # ====================================================
 
-        return generate_pdf_response(
+        response = generate_pdf_response(
 
             html,
 
@@ -2842,6 +2842,17 @@ def outpu_report_masah_nah_to_moatn(
             inline=True
 
         )
+
+        # شريط EXE يميّز الغرض بدقة: اسم الملف واحد للاستشارة والبناء.
+        # القيمة رمز ASCII لأن Django يرمّز الترويسات العربية مشوّهة؛
+        # العارض يترجمه إلى «تقرير مساحي بغرض الاستشارة/البناء».
+        purpose = str(getattr(xx, "hidden_ansh_hdm", "") or "")
+        response["X-EREA-Report-Kind"] = (
+            "survey-consultation"
+            if "استشارة" in purpose
+            else "survey-building"
+        )
+        return response
 
 
     except Exception as e:

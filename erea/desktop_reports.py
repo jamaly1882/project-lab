@@ -1,14 +1,22 @@
 # -*- coding: utf-8 -*-
-"""عرض تقارير PDF داخل نافذة EXE مع زر للعودة إلى مصدرها.
+"""عرض تقارير PDF داخل نافذة EXE مع شريط وزر رجوع للقائمة السابقة.
 
-هذه الطبقة لا تعمل في المتصفح العادي. عند تشغيل EXE، يتحول جواب
-``application/pdf`` إلى صفحة صغيرة تحتوي على:
-* زر «رجوع» يعود إلى آخر صفحة HTML فتحت التقرير.
+هذه الطبقة لا تعمل في المتصفح العادي ما لم يطلبها EXE صراحة. عند تشغيل EXE،
+يتحول جواب ``application/pdf`` إلى صفحة صغيرة تحتوي على شريط علوي فيه:
+* زر «رجوع للقائمة السابقة» يعود إلى آخر صفحة HTML فتحت المستند.
+* عنوان نوع المستند (تقرير مساحي استشارة/بناء، تكليف خروج، طلب استكمال،
+  رفض طلب) مستنتج من اسم الملف أو من ترويسة ``X-EREA-Report-Kind``.
+* زر طباعة وزر حفظ PDF.
 * إطار يعرض ملف PDF نفسه عبر عنوان HTTP عادي، حتى تبقى الطباعة وعرض PDF
   كما كانت عليه.
 
 الملف المؤقت ليس على القرص: يُحتفظ ببيانات PDF في ذاكرة التطبيق لمدة ساعة
 ويُقدَّم عبر رابط عشوائي محمي برمز جلسة EXE.
+
+علامة EXE (``__erea_exe=1`` ثم كوكيز ``erea_desktop_ui``) يضعها مشغّل EXE في
+رابط البداية في الوضعين المحلي والشبكي. هي علامة واجهة فقط وليست مصادقة:
+في الوضع الشبكي يبقى تسجيل دخول Django ونطاق المديرية على الخادم هما الحماية،
+وفي الوضع المحلي يبقى رمز EXE شرطاً مستقلاً في ``DesktopOnlyMiddleware``.
 """
 
 import secrets
@@ -30,6 +38,24 @@ from masha.pdf_utils import (
 
 DESKTOP_SESSION_COOKIE = "erea_desktop_session"
 RETURN_URL_COOKIE = "erea_desktop_return_url"
+# علامة واجهة EXE: يضعها المشغّل في رابط البداية (``?__erea_exe=1``) ثم
+# تُحفظ ككوكيز جلسة. تُمكّن شريط العرض في وضع الشبكة أيضاً، حيث لا يوجد
+# رمز EXE محلي مشترك بين أجهزة المدير والمهندس والمنسق.
+DESKTOP_UI_COOKIE = "erea_desktop_ui"
+DESKTOP_UI_PARAM = "__erea_exe"
+DESKTOP_UI_VALUE = "1"
+# ترويسة اختيارية يضعها عرضٌ يعرف نوع مستنده بدقة (مثل التقرير المساحي
+# بغرض الاستشارة مقابل البناء، واسمهما متطابقان في اسم الملف). قيمتها رمز
+# ASCII قصير حصراً، لأن Django يرمّز الترويسات العربية (RFC 2047) فتظهر
+# مشوّهة؛ والعارض يترجم الرمز إلى التسمية العربية أدناه.
+REPORT_KIND_HEADER = "X-EREA-Report-Kind"
+REPORT_KIND_LABELS = {
+    "survey-consultation": "تقرير مساحي بغرض الاستشارة",
+    "survey-building": "تقرير مساحي بغرض البناء",
+    "exit-assignment": "تكليف خروج",
+    "completion-request": "طلب استكمال",
+    "rejection": "رفض طلب",
+}
 PDF_CACHE_PATH = "/desktop/pdf/"
 PDF_CACHE_TTL_SECONDS = 60 * 60
 PDF_CACHE_LIMIT = 20
@@ -41,21 +67,34 @@ _pdf_cache_lock = threading.Lock()
 
 
 def _desktop_enabled(request):
-    """هل الطلب قادم من جلسة EXE الحالية؟"""
+    """هل الطلب قادم من نافذة EXE وتجب إضافة شريط الرجوع إليه؟
 
-    if not getattr(settings, "IS_FROZEN", False) or getattr(
-        settings, "EREA_DEPLOYMENT_MODE", "local"
-    ) != "local":
-        return False
+    مساران مقبولان:
+    1. الوضع المحلي المجمد: كوكيز رمز EXE الحالي (كما كان سابقاً).
+    2. علامة EXE الصريحة: وسيط ``__erea_exe=1`` في أول رابط يفتحه المشغّل،
+       أو كوكيز ``erea_desktop_ui`` التي يضعها الوسيط بعد ذلك. هذا المسار
+       يعمل في وضع الشبكة (خادم المدير وأجهزة المهندس والمنسق) حيث لا
+       يصح رمز EXE المحلي لجهاز آخر، ولا يُعدّ مصادقة بحد ذاته: طلبات
+       الشبكة ما تزال تمر بتسجيل دخول Django وتقييد المديرية، وملف PDF
+       المؤقت يبقى مربوطاً بجلسة صاحبه الأصلي.
+    """
 
-    expected_token = getattr(settings, "DESKTOP_ACCESS_TOKEN", "")
-    supplied_token = request.COOKIES.get(DESKTOP_SESSION_COOKIE, "")
+    mode = getattr(settings, "EREA_DEPLOYMENT_MODE", "local")
+    if getattr(settings, "IS_FROZEN", False) and mode == "local":
+        expected_token = getattr(settings, "DESKTOP_ACCESS_TOKEN", "")
+        supplied_token = request.COOKIES.get(DESKTOP_SESSION_COOKIE, "")
 
-    return bool(
-        expected_token
-        and supplied_token
-        and secrets.compare_digest(supplied_token, expected_token)
-    )
+        if (
+            expected_token
+            and supplied_token
+            and secrets.compare_digest(supplied_token, expected_token)
+        ):
+            return True
+
+    if request.COOKIES.get(DESKTOP_UI_COOKIE, "") == DESKTOP_UI_VALUE:
+        return True
+
+    return request.GET.get(DESKTOP_UI_PARAM, "") == DESKTOP_UI_VALUE
 
 
 def _is_pdf_cache_request(request):
@@ -109,7 +148,7 @@ def _copy_cookies(source, destination):
 
 
 def _without_desktop_token(path):
-    """إزالة رمز الدخول من الوجهة قبل وضعها في رابط أو كوكيز."""
+    """إزالة رمز الدخول وعلامة EXE من الوجهة قبل وضعها في رابط أو كوكيز."""
 
     parsed = urlsplit(path)
     if not parsed.query:
@@ -121,7 +160,7 @@ def _without_desktop_token(path):
             parsed.query,
             keep_blank_values=True,
         )
-        if key != "_desktop_token"
+        if key not in ("_desktop_token", DESKTOP_UI_PARAM)
     ]
     clean_path = parsed.path or "/"
     if query:
@@ -263,6 +302,70 @@ def _cache_pdf(pdf_data, owner, filename=""):
     return token
 
 
+def _report_kind(request, pdf_response, filename):
+    """نوع المستند كما يظهر في شريط EXE.
+
+    الأسبقية لترويسة ``X-EREA-Report-Kind`` التي يضعها العرض عندما يعرف
+    نوعه بدقة (التقرير المساحي بغرض الاستشارة/البناء مثلاً). وإلا يُستنتج
+    من اسم الملف ومسار الطلب، بأسماء الملفات الفعلية التي تنتجها العروض:
+    ``طلب_استكمال_الوثيقة_الناقصة`` و``طلب_رفض_رفع_مساحي`` و
+    ``إصدار_استمارة`` و``طلب_تسليم`` و``طلب_رفع_مساحي_استشارة``.
+    """
+
+    header_kind = pdf_response.headers.get(REPORT_KIND_HEADER, "")
+    header_kind = "".join(
+        char for char in str(header_kind) if ord(char) >= 32
+    ).strip()[:80]
+    if header_kind in REPORT_KIND_LABELS:
+        return REPORT_KIND_LABELS[header_kind]
+    if header_kind and "=" not in header_kind:
+        # تسمية عربية مباشرة إن وصلت سليمة من مصدر آخر (لا ترميز RFC 2047).
+        return header_kind
+
+    # تجاهل الفواصل بين الكلمات لتطابق ``تقرير مساحي`` و``تقرير_مساحي``.
+    compact = "".join(
+        (filename or "").split() + [request.path_info or ""]
+    ).replace("_", "").replace("-", "").lower()
+
+    # الترتيب مهم: «استكمال» قبل «استشارة»، و«رفض» قبل بقية الأنواع.
+    if "استكمال" in compact or "astkmal" in compact:
+        return "طلب استكمال"
+    if "رفض" in compact or "rafth" in compact:
+        return "رفض طلب"
+    if (
+        "استمارة"
+        in compact
+        or "تكليفخروج" in compact
+        or "تصريحخروج" in compact
+        or "astmart" in compact
+    ):
+        return "تكليف خروج"
+    if "استشارة" in compact or "astsh" in compact:
+        return "تقرير مساحي بغرض الاستشارة"
+    if "بناء" in compact or "ترخيص" in compact:
+        return "تقرير مساحي بغرض البناء"
+    if "تسليم" in compact:
+        return "طلب تسليم"
+    return "تقرير مساحي"
+
+
+def _set_desktop_ui_cookie(request, response):
+    """حفظ علامة EXE كوكيز جلسة عندما يصل وسيطها في رابط البداية."""
+
+    if request.GET.get(DESKTOP_UI_PARAM, "") != DESKTOP_UI_VALUE:
+        return
+
+    response.set_cookie(
+        key=DESKTOP_UI_COOKIE,
+        value=DESKTOP_UI_VALUE,
+        max_age=None,
+        httponly=True,
+        secure=False,
+        samesite="Strict",
+        path="/",
+    )
+
+
 def _viewer_response(request, pdf_response):
     pdf_data = _response_bytes(pdf_response)
     filename = pdf_filename_from_content_disposition(
@@ -275,6 +378,7 @@ def _viewer_response(request, pdf_response):
         {
             "pdf_url": PDF_CACHE_PATH + token + "/",
             "pdf_filename": filename or "document.pdf",
+            "report_kind": _report_kind(request, pdf_response, filename),
             "return_url": _report_return_url(request),
         },
         request=request,
@@ -306,6 +410,7 @@ class DesktopReportMiddleware:
         # رابط PDF المؤقت يجب أن يبقى ملف PDF حقيقياً داخل iframe.
         # نحتفظ باسم الملف وترويسة filename*، ونسمح بطلب الحفظ الصريح.
         if _is_pdf_cache_request(request):
+            _set_desktop_ui_cookie(request, response)
             if _is_pdf_response(response):
                 content_disposition = response.headers.get(
                     "Content-Disposition", ""
@@ -329,8 +434,11 @@ class DesktopReportMiddleware:
             and _is_pdf_response(response)
             and not _is_attachment_pdf(response)
         ):
-            return _viewer_response(request, response)
+            viewer = _viewer_response(request, response)
+            _set_desktop_ui_cookie(request, viewer)
+            return viewer
 
+        _set_desktop_ui_cookie(request, response)
         _remember_return_url(request, response)
         return response
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ pdf_filename|default:"document.pdf" }}</title>
+    <title>{{ report_kind|default:"عرض التقرير" }} — {{ pdf_filename|default:"document.pdf" }}</title>
     <style>
         html, body {
             width: 100%;
@@ -17,38 +17,61 @@
             color: #122062;
             font-family: Tahoma, "Segoe UI", sans-serif;
         }
+        /* الشريط العلوي داخل نافذة EXE: رجوع للقائمة السابقة + نوع المستند + طباعة/حفظ */
         .report-toolbar {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 16px;
-            padding: 12px 20px;
+            padding: 10px 16px;
             background: #122062;
             color: #ffffff;
         }
+        .report-toolbar .report-heading {
+            min-width: 0;
+        }
         .report-toolbar h1 {
             margin: 0;
-            font-size: 20px;
-        }
-        .report-back {
-            display: inline-block;
-            padding: 9px 22px;
-            border-radius: 6px;
-            background: #ffcf09;
-            color: #122062;
-            font-weight: bold;
-            text-decoration: none;
+            font-size: 19px;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .report-back:hover,
-        .report-back:focus {
-            background: #ffe36e;
-            color: #122062;
+        .report-toolbar .report-filename {
+            margin: 2px 0 0;
+            font-size: 12px;
+            color: #cfd6ff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .report-actions {
             display: flex;
             gap: 10px;
             flex-wrap: wrap;
+            align-items: center;
+        }
+        .report-btn {
+            display: inline-block;
+            padding: 9px 18px;
+            border: 0;
+            border-radius: 6px;
+            background: #ffcf09;
+            color: #122062;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: bold;
+            text-decoration: none;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .report-btn:hover,
+        .report-btn:focus {
+            background: #ffe36e;
+            color: #122062;
+        }
+        .report-btn--secondary {
+            background: #ffffff;
         }
         .report-frame {
             width: 100%;
@@ -61,17 +84,42 @@
 </head>
 <body>
     <header class="report-toolbar">
-        <h1>عرض التقرير</h1>
+        <div class="report-heading">
+            <h1>{{ report_kind|default:"عرض التقرير" }}</h1>
+            <p class="report-filename" title="{{ pdf_filename|default:'document.pdf' }}">{{ pdf_filename|default:"document.pdf" }}</p>
+        </div>
         <div class="report-actions">
-            <a id="report-save" class="report-back" href="{{ pdf_url }}?download=1" download="{{ pdf_filename|default:'document.pdf' }}">حفظ PDF</a>
-            <a id="report-back" class="report-back" href="{{ return_url }}">رجوع</a>
+            <button type="button" id="report-print" class="report-btn report-btn--secondary">طباعة</button>
+            <a id="report-save" class="report-btn report-btn--secondary" href="{{ pdf_url }}?download=1" download="{% if pdf_filename %}{{ pdf_filename }}{% else %}document.pdf{% endif %}">حفظ PDF</a>
+            <a id="report-back" class="report-btn" href="{{ return_url }}">&#8592; رجوع للقائمة السابقة</a>
         </div>
     </header>
     <iframe
+        id="report-frame"
         class="report-frame"
         src="{{ pdf_url }}"
         title="ملف التقرير"
         type="application/pdf"
     ></iframe>
+    <script>
+        // زر الطباعة في الشريط: يطبع إطار PDF نفسه داخل نافذة EXE.
+        document.getElementById("report-print").addEventListener("click", function () {
+            var frame = document.getElementById("report-frame");
+            try {
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            } catch (err) {
+                window.open("{{ pdf_url }}", "_blank");
+            }
+        });
+
+        // اختصار من لوحة المفاتيح للرجوع من داخل شاشة المستند.
+        document.addEventListener("keydown", function (event) {
+            if (event.altKey && (event.key === "ArrowLeft" || event.key === "Backspace")) {
+                event.preventDefault();
+                window.location.href = "{{ return_url }}";
+            }
+        });
+    </script>
 </body>
 </html>
