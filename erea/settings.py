@@ -201,12 +201,16 @@ ROOT_URLCONF = "erea.urls"
 # TEMPLATES
 # ============================================================
 
+_template_dirs = [BASE_DIR / "templates"]
+if BUNDLE_DIR != BASE_DIR:
+    # في onefile توجد القوالب داخل _MEIPASS، وليس بالضرورة داخل
+    # مجلد EXE القابل للكتابة. نحتفظ بأولوية قوالب المستخدم القديمة.
+    _template_dirs.append(BUNDLE_DIR / "templates")
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [
-            BASE_DIR / "templates",
-        ],
+        "DIRS": _template_dirs,
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -344,7 +348,12 @@ else:
 
 SESSION_DIR = APP_DIR / "session"
 
-LOG_DIR = APP_DIR / "logs"
+# في EXE لا نفترض أن مجلد التشغيل قابل للكتابة. نضع سجلات Django
+# بجانب desktop.log داخل %LOCALAPPDATA%\Erea بدلاً من EXE_DIR/logs.
+if IS_FROZEN:
+    LOG_DIR = APP_DATA_DIR.parent / "logs"
+else:
+    LOG_DIR = APP_DIR / "logs"
 
 LOG_FILE = LOG_DIR / "erea.log"
 
