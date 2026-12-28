@@ -28,7 +28,20 @@
                 </thead>
          
         <tbody id="results_body">
-            <!-- تظهر النتائج هنا -->
+            {% for item in form %}
+            <tr>
+                <td><a href="{% url 'masha:asder_astmart_location_report' item.id %}" target="_blank" rel="noopener">طباعة</a></td>
+                <td>{{ item.streat_name }}</td>
+                <td>{{ item.name }}</td>
+                <td>{{ item.name_wk }}</td>
+                <td>{{ item.mahfth.name }}</td>
+                <td>{{ item.hidden_ansh_hdm }}</td>
+                <td>{{ item.ajaml }}</td>
+                <td>{{ item.id }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="8" style="text-align:center">لا توجد تصاريح خروج مقبولة</td></tr>
+            {% endfor %}
         </tbody>
     </table>
         </div>

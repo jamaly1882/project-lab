@@ -130,7 +130,97 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
                 self.assertIn(form, engineer_page.context["form"])
                 self.assertContains(engineer_page, form.name)
 
-    def test_other_directorate_cannot_be_approved_or_seen_by_engineer(self):
+    def _assert_approved_permit_remains_visible(
+        self, purpose, dashboard_name, json_name, list_name
+    ):
+        form = self._create_through_coordinator(purpose)
+        self.client.force_login(self.coordinator)
+        before_approval = self.client.get(reverse(dashboard_name))
+        self.assertEqual(before_approval.context["num_unread_3"], 0)
+        before_list = self.client.get(reverse(list_name))
+        self.assertNotIn(form, before_list.context["form"])
+
+        response = self._approve(form)
+        self.assertEqual(response.status_code, 200, response.content)
+        form.refresh_from_db()
+        self.assertTrue(form.show_tasrah_karoj)
+        self.assertTrue(form.exit_eng)
+
+        self.client.force_login(self.coordinator)
+        dashboard = self.client.get(reverse(dashboard_name))
+        self.assertEqual(dashboard.context["num_unread_3"], 1)
+        self.assertContains(dashboard, 'data-counter="num_unread_3">1</span>')
+        notification = self.client.get(reverse(json_name))
+        self.assertEqual(notification.json()["num_unread_3"], 1)
+        accepted = self.client.get(reverse(list_name))
+        self.assertIn(form, accepted.context["form"])
+        self.assertContains(accepted, form.name)
+
+        self.client.force_login(self.manager)
+        manager_dashboard = self.client.get(
+            reverse("masha:show_manager_masah_nah")
+        )
+        self.assertEqual(manager_dashboard.context["num_unread_3"], 1)
+        self.assertContains(
+            manager_dashboard, 'data-counter="num_unread_3">1</span>'
+        )
+        manager_notification = self.client.get(
+            reverse("masha:show_manager_masah_nah_json")
+        )
+        self.assertEqual(manager_notification.json()["num_unread_3"], 1)
+        manager_accepted = self.client.get(
+            reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
+        )
+        self.assertIn(form, manager_accepted.context["form"])
+        self.assertContains(manager_accepted, form.name)
+
+        self.client.force_login(self.engineer)
+        engineer_dashboard = self.client.get(reverse("masha:show_astmrat"))
+        self.assertEqual(engineer_dashboard.context["form"], 1)
+        self.assertEqual(engineer_dashboard.context["num_unread_1"], 1)
+        self.assertContains(
+            engineer_dashboard, 'data-counter="form">1</span>'
+        )
+        self.assertContains(
+            engineer_dashboard, 'data-counter="num_unread_1">1</span>'
+        )
+        engineer_notification = self.client.get(
+            reverse("masha:show_astmrat_json")
+        )
+        self.assertEqual(engineer_notification.json()["form"], 1)
+        self.assertEqual(engineer_notification.json()["num_unread_1"], 1)
+        engineer_page = self.client.get(
+            reverse("masha:show_tlabt_nah_rakis")
+        )
+        self.assertIn(form, engineer_page.context["form"])
+        return form
+
+    def test_consultation_exit_permit_remains_visible_after_head_approval(self):
+        self._assert_approved_permit_remains_visible(
+            "استشارة",
+            "masha:interface_nah_astshr",
+            "masha:interface_nah_astshr_json_astsherh",
+            "masha:show_tsrah_exit_eng_by_manger_astsherh",
+        )
+
+    def test_building_exit_permit_remains_visible_after_head_approval(self):
+        form = self._assert_approved_permit_remains_visible(
+            "اصدار تقرير مساحي بغرض الترخيص",
+            "masha:enter_data_report_masahi_screen",
+            "masha:interface_nah_astshr_json",
+            "masha:show_tsrah_exit_eng_by_manger",
+        )
+        self.client.force_login(self.coordinator)
+        legacy_dashboard = self.client.get(
+            reverse("masha:enter_face_enter_nah")
+        )
+        self.assertEqual(legacy_dashboard.context["num_unread_3"], 1)
+        legacy_list = self.client.get(
+            reverse("masha:show_tsrah_exit_eng_by_manger")
+        )
+        self.assertIn(form, legacy_list.context["form"])
+
+    def test_other_directorate_cannot_be_approved_or_seen_by_any_role(self):
         own = self._form("طلب المديرية نفسها", self.own_mahfth)
         other = self._form("طلب مديرية أخرى", self.other_mahfth)
         self._approve(own)
@@ -141,6 +231,22 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
         self.client.force_login(self.engineer)
         response = self.client.get(reverse("masha:show_tlabt_nah_rakis"))
         visible = set(response.context["form"])
+        self.assertIn(own, visible)
+        self.assertNotIn(other, visible)
+
+        self.client.force_login(self.coordinator)
+        dashboard = self.client.get(
+            reverse("masha:interface_nah_astshr")
+        )
+        self.assertEqual(dashboard.context["num_unread_3"], 1)
+        notification = self.client.get(
+            reverse("masha:interface_nah_astshr_json_astsherh")
+        )
+        self.assertEqual(notification.json()["num_unread_3"], 1)
+        accepted = self.client.get(
+            reverse("masha:show_tsrah_exit_eng_by_manger_astsherh")
+        )
+        visible = set(accepted.context["form"])
         self.assertIn(own, visible)
         self.assertNotIn(other, visible)
 
@@ -156,6 +262,95 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 404)
+
+        dashboard = self.client.get(
+            reverse("masha:show_manager_masah_nah")
+        )
+        self.assertEqual(dashboard.context["num_unread_3"], 1)
+        notification = self.client.get(
+            reverse("masha:show_manager_masah_nah_json")
+        )
+        self.assertEqual(notification.json()["num_unread_3"], 1)
+        accepted = self.client.get(
+            reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
+        )
+        visible = set(accepted.context["form"])
+        self.assertIn(own, visible)
+        self.assertNotIn(other, visible)
+
+    def test_reject_or_complete_approved_permit_updates_all_workflows(self):
+        cases = (
+            (
+                "رفض",
+                "rafth_maml",
+                "masha:rafth_mamlah_form_by_manger_astsherh",
+            ),
+            (
+                "استكمال",
+                "talb_astkml",
+                "masha:talb_astkmal_mamlah_astsherh",
+            ),
+        )
+        for action, state_field, destination in cases:
+            with self.subTest(action=action):
+                form = self._form("طلب " + action, self.own_mahfth)
+                self._approve(form)
+                self.client.force_login(self.manager)
+                dashboard = self.client.get(
+                    reverse("masha:show_manager_masah_nah")
+                )
+                self.assertEqual(dashboard.context["num_unread_3"], 1)
+
+                response = self.client.post(
+                    reverse("masha:add_unit_nah_eng_masha"),
+                    {
+                        "number": str(form.pk),
+                        "ex": action,
+                        "rasone_rafth_maml": (
+                            "بيانات ناقصة" if action == "رفض" else ""
+                        ),
+                        "show_astkmal_id": (
+                            "مستند الاستكمال" if action == "استكمال" else ""
+                        ),
+                        "eng_name": "",
+                    },
+                )
+                self.assertEqual(response.status_code, 200, response.content)
+                form.refresh_from_db()
+                self.assertFalse(form.show_tasrah_karoj)
+                self.assertFalse(form.exit_eng)
+                self.assertTrue(getattr(form, state_field))
+
+                dashboard = self.client.get(
+                    reverse("masha:show_manager_masah_nah")
+                )
+                self.assertEqual(dashboard.context["num_unread_3"], 0)
+                notification = self.client.get(
+                    reverse("masha:show_manager_masah_nah_json")
+                )
+                self.assertEqual(notification.json()["num_unread_3"], 0)
+                accepted = self.client.get(
+                    reverse("masha:show_tsrah_exit_eng_by_manger_by_manger")
+                )
+                self.assertNotIn(form, accepted.context["form"])
+
+                self.client.force_login(self.coordinator)
+                dashboard = self.client.get(
+                    reverse("masha:interface_nah_astshr")
+                )
+                self.assertEqual(dashboard.context["num_unread_3"], 0)
+                accepted = self.client.get(
+                    reverse("masha:show_tsrah_exit_eng_by_manger_astsherh")
+                )
+                self.assertNotIn(form, accepted.context["form"])
+                destination_page = self.client.get(reverse(destination))
+                self.assertIn(form, destination_page.context["form"])
+
+                self.client.force_login(self.engineer)
+                engineer_page = self.client.get(
+                    reverse("masha:show_tlabt_nah_rakis")
+                )
+                self.assertNotIn(form, engineer_page.context["form"])
 
     def test_non_managers_cannot_approve(self):
         form = self._form("طلب للاختبار", self.own_mahfth)

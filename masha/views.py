@@ -76,6 +76,24 @@ from django.contrib.auth.decorators import login_required ,permission_required
 from django.contrib.auth.decorators import user_passes_test as _user_passes_test
 
 
+def _approved_exit_permits(user, purpose=None):
+    """التصاريح المقبولة، سواء انتقلت للمهندس أم لم تنتقل بعد.
+
+    ``exit_eng`` يمثل حالة تسليم المهندس، وليست حالة قبول رئيس القسم.
+    لذلك لا يُستخدم لاستبعاد المعاملة من قوائم المقبول أو عدّاداتها.
+    ويُبقى نطاق المديرية مطبّقاً عبر ``filter_forms`` لكل الأدوار.
+    """
+    filters = {
+        "show_tasrah_karoj": True,
+        "return_form": False,
+        "digital": False,
+        "tr_masah": False,
+    }
+    if purpose is not None:
+        filters["hidden_ansh_hdm"] = purpose
+    return filter_forms(Form.objects.filter(**filters), user)
+
+
 # ============================================================
 # صلاحيات الوصول المبنية على المدينة / المديرية
 #
@@ -4674,14 +4692,8 @@ def show_manager_masah_nah(request):
     except AttributeError:
         return render(request, 'masha/interface.html', {"message": "لا يوجد لديك ملف تعريف صالح."})
 
-    # التنبيهات العامة (لجميع المستخدمين)
-    num_unread_3 = filter_forms(Form.objects.filter(
-        show_tasrah_karoj=True,
-        return_form=False,
-        digital=False,
-        tr_masah=False,
-        exit_eng=False
-    ), request.user).count()
+    # «تصاريح الخروج المقبولة» تبقى في القائمة والعدّاد بعد تسليمها للمهندس.
+    num_unread_3 = _approved_exit_permits(request.user).count()
 
     # كل العدادات مقيّدة بمديرية المستخدم (المدير يرى الكل)
     num_unread = filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=False), request.user).count()
@@ -4791,13 +4803,7 @@ from django.http import JsonResponse
 def show_manager_masah_nah_json(request):
     user = request.user
 
-    num_unread_3 = filter_forms(Form.objects.filter(
-        show_tasrah_karoj=True,
-        return_form=False,
-        digital=False,
-        tr_masah=False,
-        exit_eng=False
-    ), user).count()
+    num_unread_3 = _approved_exit_permits(user).count()
 
     num_unread = filter_forms(
         Form.objects.filter(show_tasrah_karoj=False, rafth_maml=False, talb_astkml=False), user
@@ -5359,14 +5365,10 @@ def show_strate_masha_hadod_information(request,id):
 def enter_face_enter_nah(request):
     user = request.user
 
-    # العداد مقيّد بمديرية المستخدم (المدير يرى كل المديريات)
-    num_unread_3 = filter_forms(Form.objects.filter(
-        show_tasrah_karoj=True,
-        return_form=False,
-        digital=False,
-        tr_masah=False,
-        exit_eng=False
-    ), user).count()
+    # يطابق عدّاد الصفحة قائمة تصاريح البناء المقبولة ومقيّد بمديرية المستخدم.
+    num_unread_3 = _approved_exit_permits(
+        user, "اصدار تقرير مساحي بغرض الترخيص"
+    ).count()
 
     context = {
         'num_unread_3': num_unread_3,
@@ -5914,14 +5916,14 @@ def location_list(request,id):
 
 @mahfth_screen_required
 def show_tsrah_exit_eng_by_manger (request):
-    
-
-    form=filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).order_by('-id')
+    form = _approved_exit_permits(
+        request.user, "اصدار تقرير مساحي بغرض الترخيص"
+    ).order_by('-id')
     context={'form':form}
     return render(request,'masha/show_tsrah_exit_eng_by_manger.html',context)
 @mahfth_screen_required
 def show_tsrah_exit_eng_by_manger_by_manger(request):
-    form=filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=False), request.user).order_by('-id')
+    form = _approved_exit_permits(request.user).order_by('-id')
     context={'form':form}
     return render(request,'masha/show_tsrah_exit_eng_by_presdent_mashi.html',context)
 
@@ -6802,12 +6804,12 @@ def print_report(request):
 def interface_nah_astshr(request):
     num_unread=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=True,talb_astkml=False,hidden_ansh_hdm="استشارة"), request.user).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,hidden_ansh_hdm="استشارة"), request.user).count()
-    num_unread_3 = filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=False,hidden_ansh_hdm="استشارة" ), request.user).count() 
+    num_unread_3 = _approved_exit_permits(request.user, "استشارة").count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,'num_unread_2':num_unread_2}
     return render(request,'masha/interface_nah.html',context)
 @mahfth_screen_required
 def show_tsrah_exit_eng_by_manger_astsherh(request):
-    form=filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=False,hidden_ansh_hdm="استشارة"), request.user).order_by('-id')
+    form = _approved_exit_permits(request.user, "استشارة").order_by('-id')
     context={"form":form}
     return render(request,'masha/show_tsrah_exit_eng_by_manger_ashchr.html',context)
 @mahfth_screen_required
@@ -7038,8 +7040,9 @@ def  interface_nah_astshr_json(request):
 hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_astkmal=False,
 hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
-    num_unread_3 = filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=False,
-hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count() 
+    num_unread_3 = _approved_exit_permits(
+        request.user, "اصدار تقرير مساحي بغرض الترخيص"
+    ).count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,'num_unread_2':num_unread_2}
     return JsonResponse({
         "num_unread": num_unread,
@@ -7050,7 +7053,7 @@ hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), req
 def interface_nah_astshr_json_astsherh(request):
     num_unread=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=True,talb_astkml=False,tslem_rafth=False,hidden_ansh_hdm="استشارة"), request.user).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_astkmal=False,hidden_ansh_hdm="استشارة"), request.user).count()
-    num_unread_3 = filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False,tr_masah=False,exit_eng=False,hidden_ansh_hdm="استشارة"), request.user).count() 
+    num_unread_3 = _approved_exit_permits(request.user, "استشارة").count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,'num_unread_2':num_unread_2}
     return JsonResponse({
         "num_unread": num_unread,
@@ -7107,7 +7110,9 @@ def report_state_talbat_nah_json_astsherh(request):
 @mahfth_screen_required
 def enter_data_report_masahi_screen(request):
     num_unread=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=True,talb_astkml=False,tslem_rafth=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
-    num_unread_3 = filter_forms(Form.objects.filter(show_tasrah_karoj=True,return_form=False,digital=False, tr_masah=False,exit_eng=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count() 
+    num_unread_3 = _approved_exit_permits(
+        request.user, "اصدار تقرير مساحي بغرض الترخيص"
+    ).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_rafth=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,"num_unread_2":num_unread_2}
     return render(request,'masha/enter_data_report_masahi_screen.html',context)
