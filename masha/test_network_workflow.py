@@ -1,6 +1,8 @@
 """اختبار انتقال المعاملة بين المنسق ورئيس القسم والمهندس."""
 
+import re
 import tempfile
+from html import unescape
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -54,6 +56,16 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
             typ_aqur="",
             service_bana="",
         )
+
+    @staticmethod
+    def _table_cell_texts(html, tag):
+        cells = re.findall(
+            fr"<{tag}(?:\s[^>]*)?>(.*?)</{tag}>", html, flags=re.DOTALL
+        )
+        return [
+            " ".join(unescape(re.sub(r"<[^>]+>", "", cell)).split())
+            for cell in cells
+        ]
 
     def _create_through_coordinator(
         self, purpose="استشارة", endpoint="masha:form_add_masah_nah", extra=None
@@ -129,6 +141,54 @@ class CoordinatorManagerEngineerWorkflowTests(TestCase):
                 self.assertEqual(engineer_page.status_code, 200)
                 self.assertIn(form, engineer_page.context["form"])
                 self.assertContains(engineer_page, form.name)
+
+    def test_engineer_new_requests_table_reverses_columns_for_rtl(self):
+        form = self._form("طلب ترتيب الأعمدة", self.own_mahfth)
+        form.show_tasrah_karoj = True
+        form.exit_eng = True
+        form.ajaml = "2026-12-28"
+        form.save(
+            update_fields=["show_tasrah_karoj", "exit_eng", "ajaml"]
+        )
+        self.client.force_login(self.engineer)
+
+        response = self.client.get(reverse("masha:show_tlabt_nah_rakis"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertEqual(
+            self._table_cell_texts(html, "th"),
+            [
+                "رقم الطلب",
+                "تاريخ الطلب",
+                "نوع الطلب",
+                "المديرية",
+                "وحدة الجوار",
+                "اسم مقدم الطلب",
+                "اسم المالك",
+                "اسم الحي",
+                "استكمال بيانات التقرير المساحي",
+            ],
+        )
+        self.assertEqual(
+            self._table_cell_texts(html, "td"),
+            [
+                str(form.pk),
+                "2026-12-28",
+                "استشارة",
+                self.own_mahfth.name,
+                "-",
+                form.name,
+                form.name,
+                "الحي",
+                "استكمال بيانات التقرير المساحي",
+            ],
+        )
+        self.assertContains(
+            response,
+            reverse(
+                "masha:add_locatios_shift_to_report_masah", args=[form.pk]
+            ),
+        )
 
     def _assert_approved_permit_remains_visible(
         self, purpose, dashboard_name, json_name, list_name
