@@ -80,8 +80,9 @@ def _approved_exit_permits(user, purpose=None, pending_issuance_only=False):
     """التصاريح المقبولة ضمن نطاق مديرية المستخدم.
 
     ``exit_eng`` يمثل انتقال الطلب للمهندس، بينما ``exit_permit_issued``
-    يمثل إصدار/طباعة تصريح الخروج فعلياً. يمكن للعدّاد أن يستبعد المُصدَرة
-    دون حذف المعاملة من قائمة «المقبول» أو إخفائها عن المهندس.
+    يمثل إصدار/طباعة تصريح الخروج فعلياً. عند ``pending_issuance_only``
+    تستبعد القوائم والعدّادات المعاملات المُصدَرة فقط، دون حذفها أو إخفائها
+    عن المهندس أو من البحث والأرشيف.
     """
     filters = {
         "show_tasrah_karoj": True,
@@ -4690,7 +4691,7 @@ def show_manager_masah_nah(request):
     except AttributeError:
         return render(request, 'masha/interface.html', {"message": "لا يوجد لديك ملف تعريف صالح."})
 
-    # الإشعار يخص التصاريح المقبولة غير المُصدَرة؛ تبقى القائمة للرجوع إليها.
+    # الإشعار والقائمة يخصان التصاريح المقبولة غير المُصدَرة فقط.
     num_unread_3 = _approved_exit_permits(
         request.user, pending_issuance_only=True
     ).count()
@@ -5367,9 +5368,9 @@ def show_strate_masha_hadod_information(request,id):
 def enter_face_enter_nah(request):
     user = request.user
 
-    # يطابق عدّاد الصفحة قائمة تصاريح البناء المقبولة ومقيّد بمديرية المستخدم.
+    # يطابق عدّاد الصفحة قائمة تصاريح البناء المقبولة غير المُصدَرة.
     num_unread_3 = _approved_exit_permits(
-        user, "اصدار تقرير مساحي بغرض الترخيص"
+        user, "اصدار تقرير مساحي بغرض الترخيص", pending_issuance_only=True
     ).count()
 
     context = {
@@ -5919,13 +5920,17 @@ def location_list(request,id):
 @mahfth_screen_required
 def show_tsrah_exit_eng_by_manger (request):
     form = _approved_exit_permits(
-        request.user, "اصدار تقرير مساحي بغرض الترخيص"
+        request.user,
+        "اصدار تقرير مساحي بغرض الترخيص",
+        pending_issuance_only=True,
     ).order_by('-id')
     context={'form':form}
     return render(request,'masha/show_tsrah_exit_eng_by_manger.html',context)
 @mahfth_screen_required
 def show_tsrah_exit_eng_by_manger_by_manger(request):
-    form = _approved_exit_permits(request.user).order_by('-id')
+    form = _approved_exit_permits(
+        request.user, pending_issuance_only=True
+    ).order_by('-id')
     context={'form':form}
     return render(request,'masha/show_tsrah_exit_eng_by_presdent_mashi.html',context)
 
@@ -6806,12 +6811,23 @@ def print_report(request):
 def interface_nah_astshr(request):
     num_unread=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=True,talb_astkml=False,hidden_ansh_hdm="استشارة"), request.user).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,hidden_ansh_hdm="استشارة"), request.user).count()
-    num_unread_3 = _approved_exit_permits(request.user, "استشارة").count()
-    context={'num_unread':num_unread,'num_unread_3':num_unread_3,'num_unread_2':num_unread_2}
+    num_unread_3 = _approved_exit_permits(
+        request.user, "استشارة", pending_issuance_only=True
+    ).count()
+    # عداد طباعة الطلبات مستقل؛ لا يتأثر بإخفاء التصاريح المُصدَرة.
+    num_print_requests = _approved_exit_permits(request.user, "استشارة").count()
+    context={
+        'num_unread': num_unread,
+        'num_unread_3': num_unread_3,
+        'num_unread_2': num_unread_2,
+        'num_print_requests': num_print_requests,
+    }
     return render(request,'masha/interface_nah.html',context)
 @mahfth_screen_required
 def show_tsrah_exit_eng_by_manger_astsherh(request):
-    form = _approved_exit_permits(request.user, "استشارة").order_by('-id')
+    form = _approved_exit_permits(
+        request.user, "استشارة", pending_issuance_only=True
+    ).order_by('-id')
     context={"form":form}
     return render(request,'masha/show_tsrah_exit_eng_by_manger_ashchr.html',context)
 @mahfth_screen_required
@@ -7043,7 +7059,9 @@ hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), req
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_astkmal=False,
 hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
     num_unread_3 = _approved_exit_permits(
-        request.user, "اصدار تقرير مساحي بغرض الترخيص"
+        request.user,
+        "اصدار تقرير مساحي بغرض الترخيص",
+        pending_issuance_only=True,
     ).count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,'num_unread_2':num_unread_2}
     return JsonResponse({
@@ -7055,12 +7073,16 @@ hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), req
 def interface_nah_astshr_json_astsherh(request):
     num_unread=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=True,talb_astkml=False,tslem_rafth=False,hidden_ansh_hdm="استشارة"), request.user).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_astkmal=False,hidden_ansh_hdm="استشارة"), request.user).count()
-    num_unread_3 = _approved_exit_permits(request.user, "استشارة").count()
+    num_unread_3 = _approved_exit_permits(
+        request.user, "استشارة", pending_issuance_only=True
+    ).count()
+    num_print_requests = _approved_exit_permits(request.user, "استشارة").count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,'num_unread_2':num_unread_2}
     return JsonResponse({
         "num_unread": num_unread,
         "num_unread_2": num_unread_2,
         "num_unread_3": num_unread_3,
+        "num_print_requests": num_print_requests,
        
     })
 
@@ -7113,7 +7135,9 @@ def report_state_talbat_nah_json_astsherh(request):
 def enter_data_report_masahi_screen(request):
     num_unread=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=True,talb_astkml=False,tslem_rafth=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
     num_unread_3 = _approved_exit_permits(
-        request.user, "اصدار تقرير مساحي بغرض الترخيص"
+        request.user,
+        "اصدار تقرير مساحي بغرض الترخيص",
+        pending_issuance_only=True,
     ).count()
     num_unread_2=filter_forms(Form.objects.filter(show_tasrah_karoj=False,rafth_maml=False,talb_astkml=True,tslem_rafth=False,hidden_ansh_hdm="اصدار تقرير مساحي بغرض الترخيص"), request.user).count()
     context={'num_unread':num_unread,'num_unread_3':num_unread_3,"num_unread_2":num_unread_2}
