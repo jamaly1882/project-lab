@@ -137,7 +137,7 @@ path('masha/tslam', views.tslam, name='tslam'),
      path('type_map_list_create', views.type_map_list_create, name='type_map_list_create'),
     path('manage_eng/', views.manage_eng, name='manage_eng'),
      path('print_report/', views.print_report, name='print_report'),
-   
+path('masha/edit_print_report_approval/<int:id>', views.edit_print_report_approval, name='edit_print_report_approval'),
 path('masha/add_form_new_talb', views.add_form_new_talb, name='add_form_new_talb'),
 path('masha/screen_enter_number_mahther_and_number_strate_and_unit', views.screen_enter_number_mahther_and_number_strate_and_unit, name='screen_enter_number_mahther_and_number_strate_and_unit'),
   path('blocks/', views.manage_blocks, name='manage_blocks'),
