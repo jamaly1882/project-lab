@@ -6817,6 +6817,50 @@ def print_report(request):
     print_report_x=filter_reports(report_masahi.objects.filter(return_masah_jm=True, print_nah=False), request.user)
     context={'print_report_x':print_report_x}
     return render(request,'masha/print_report.html',context)
+@csrf_exempt
+@mahfth_screen_required
+def edit_print_report_approval(request, id):
+    """تعديل الموافقة على التقرير المساحي من صفحة الطباعة.
+
+    الخيارات:
+    - موافقة: إبقاء التقرير كما هو (لا تغيير) والعودة لصفحة الطباعة
+    - عدم موافقة: رفض التقرير وإعادته للمهندس (rafth_adarah_generl=True)
+    - ترحيل للإدارة: إرسال التقرير للإدارة العامة لإعادته للمهندس
+      (rafth_adarah_generl_by_manager_mahfth=True)
+    """
+    report = scoped_report_or_404(request, id)
+    f = Shift_form_hadod.objects.filter(report_masahi=report)
+
+    if request.method == 'POST':
+        exit_action = (request.POST.get('exit') or '').strip()
+        no_salm_5 = request.POST.get('no_salm_5', '')
+
+        if exit_action == 'موافقة':
+            # لا تغيير — التقرير يبقى في حالة الموافقة
+            messages.success(request, 'تمت الموافقة على التقرير بنجاح.')
+            return HttpResponseRedirect(reverse('masha:print_report'))
+
+        elif exit_action == 'عدم موافقة':
+            report.return_masah_jm = False
+            report.rafth_adarah_generl = True
+            report.resone_refth = no_salm_5
+            report.save()
+            messages.success(request, 'تم رفض التقرير وإعادته للمهندس.')
+            return HttpResponseRedirect(reverse('masha:print_report'))
+
+        elif exit_action == 'ترحيل للإدارة':
+            report.return_masah_jm = False
+            report.rafth_adarah_generl_by_manager_mahfth = True
+            report.resone_refth_adrah = no_salm_5
+            report.save()
+            messages.success(request, 'تم ترحيل التقرير للإدارة العامة.')
+            return HttpResponseRedirect(reverse('masha:print_report'))
+
+        else:
+            return HttpResponse("Invalid action", status=400)
+
+    context = {'mas': report, 'f': f}
+    return render(request, 'masha/edit_print_report_approval.html', context)
 @coordinator_screen_required
 @mahfth_screen_required
 def interface_nah_astshr(request):
